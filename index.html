@@ -1,0 +1,2892 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>小說心得與MurMur</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@600;700&display=swap" rel="stylesheet">
+
+  <script>
+    // 安全設定 Tailwind 自訂色票，避免 CDN 尚未載入完成時拋出 ReferenceError
+    window.tailwind = window.tailwind || {};
+    window.tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            paper: '#f2f5f7',       // 莫蘭迪柔霧淺藍灰底色
+            paperDark: '#e3e9ed',   // 莫蘭迪霧藍次要區塊底色
+            card: '#ffffff',        // 純淨白卡片底色
+            ink: '#2b343b',         // 莫蘭迪深灰藍主文字
+            inkMuted: '#6d7b85',    // 莫蘭迪灰藍次要文字
+            slateDeep: '#5b768a',   // 莫蘭迪主霧藍色
+            slateHover: '#486072',  // 莫蘭迪深霧藍懸停色
+            terracotta: '#b56565',  // 莫蘭迪灰粉紅強調色
+            borderWarm: '#d5dfe5',  // 莫蘭迪霧藍灰邊框線
+          },
+          fontFamily: {
+            serif: ['"Noto Serif TC"', 'Georgia', 'serif'],
+            sans: ['"Noto Sans TC"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #f2f5f7;
+      color: #2b343b;
+      font-family: 'Noto Sans TC', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* 莫蘭迪色系備援樣式，確保網路波動時核心色彩依然準確呈現 */
+    .bg-paper { background-color: #f2f5f7; }
+    .bg-paperDark { background-color: #e3e9ed; }
+    .bg-card { background-color: #ffffff; }
+    .text-ink { color: #2b343b; }
+    .text-inkMuted { color: #6d7b85; }
+    .bg-slateDeep { background-color: #5b768a; }
+    .text-slateDeep { color: #5b768a; }
+    .border-slateDeep { border-color: #5b768a; }
+    .hover\:bg-slateHover:hover { background-color: #486072; }
+    .text-terracotta { color: #b56565; }
+    .bg-terracotta { background-color: #b56565; }
+    .border-borderWarm { border-color: #d5dfe5; }
+
+    /* 自訂 Range Slider 樣式（莫蘭迪霧藍） */
+    input[type="range"].novel-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      background: #d5dfe5;
+      border-radius: 999px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"].novel-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      border: 2.5px solid #5b768a;
+      box-shadow: 0 1px 4px rgba(43, 52, 59, 0.16);
+      cursor: pointer;
+      transition: transform 0.12s ease;
+    }
+
+    input[type="range"].novel-slider::-webkit-slider-thumb:active {
+      transform: scale(1.15);
+    }
+
+    input[type="range"].novel-slider::-moz-range-thumb {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      border: 2.5px solid #5b768a;
+      box-shadow: 0 1px 4px rgba(43, 52, 59, 0.16);
+      cursor: pointer;
+    }
+
+    /* 彈窗進場動畫 */
+    @keyframes modalFadeIn {
+      from { opacity: 0; transform: translateY(16px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .animate-modal {
+      animation: modalFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* 唯讀公開瀏覽模式隱藏編輯與操作控制項 */
+    body.readonly-mode .edit-only {
+      display: none !important;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col pb-28 selection:bg-slateDeep selection:text-white">
+
+  <!-- 頂部通知提示 Toast -->
+  <div id="toastContainer" class="fixed top-4 left-1/2 -translate-x-1/2 z-[120] pointer-events-none flex flex-col items-center gap-2 w-full max-w-sm px-4"></div>
+
+  <!-- 公開唯讀分享模式頂部橫幅 -->
+  <div id="readonlyBanner" class="hidden bg-slateDeep text-white text-xs py-2.5 px-4 text-center sticky top-0 z-40 shadow-sm">
+    <div class="max-w-4xl mx-auto flex items-center justify-between gap-2">
+      <span class="flex items-center gap-1.5 font-medium">
+        <svg class="w-4 h-4 text-sky-200 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+        <span>公開唯讀瀏覽模式（僅供檢視書評，無法編輯或修改）</span>
+      </span>
+      <button type="button" onclick="exitReadonlyMode()" class="bg-white/15 hover:bg-white/25 text-white px-2.5 py-1 rounded-lg text-[11px] font-medium shrink-0 transition-colors">
+        返回我的書庫
+      </button>
+    </div>
+  </div>
+
+  <!-- 主容器：桌面端雙欄（左側待讀清單 + 右側評書主列表），手機端單欄垂直堆疊 -->
+  <main class="w-full max-w-5xl mx-auto px-4 pt-6 flex-1">
+    
+    <!-- 1. 頂部標題 -->
+    <header class="text-center mb-5">
+      <h1 class="font-serif text-[26px] sm:text-[28px] font-bold tracking-wide text-ink">小說心得與MurMur</h1>
+      <p class="text-xs text-inkMuted mt-1 tracking-wider">5 分制 · 加權總分 · 私人閱讀與碎碎念手札</p>
+    </header>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      
+      <!-- 左側欄：待讀清單（顯示排序前 5 本，支持數字調序與管理全部） -->
+      <aside class="lg:col-span-4 bg-card rounded-2xl p-4 border border-borderWarm shadow-[0_1px_3px_rgba(43,52,59,0.03)]">
+        <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-borderWarm/70">
+          <div class="flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-slateDeep"></span>
+            <h2 class="font-serif text-base font-bold text-ink">待讀清單</h2>
+            <span id="toReadTotalBadge" class="text-[11px] bg-paper text-inkMuted px-2 py-0.5 rounded-full tabular-nums">0</span>
+          </div>
+          <button type="button" onclick="openToReadModal()" class="text-xs font-medium text-slateDeep hover:underline flex items-center gap-0.5">
+            <span class="edit-only">管理 / 排序</span>
+            <span class="hidden" id="readonlyToReadBtnText">查看全部</span>
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+          </button>
+        </div>
+
+        <!-- 前五本待讀列表 -->
+        <div id="sidebarToReadList" class="mt-3 space-y-2">
+          <!-- 動態渲染前 5 本 -->
+        </div>
+
+        <!-- 快速新增待讀入口 -->
+        <button type="button" onclick="openToReadModal(true)" class="edit-only mt-3 w-full py-2 rounded-xl border border-dashed border-borderWarm text-xs font-medium text-inkMuted hover:text-slateDeep hover:border-slateDeep/50 hover:bg-paper/60 transition-colors">
+          + 新增待讀書目
+        </button>
+      </aside>
+
+      <!-- 右側主欄：搜尋篩選 + 評書卡片列表 + 底部單行統計 -->
+      <div class="lg:col-span-8 flex flex-col">
+        
+        <!-- 2. 搜尋、排序與複選標籤/評分篩選控制區 -->
+        <section class="bg-card rounded-2xl p-3.5 border border-borderWarm shadow-[0_1px_3px_rgba(43,52,59,0.03)] mb-4 space-y-2.5">
+          <!-- 第一排：關鍵字搜尋 + 排序 -->
+          <div class="flex items-center gap-2">
+            <div class="relative flex-1">
+              <input 
+                type="text" 
+                id="searchInput" 
+                placeholder="搜書名 / 作者 / 平台 / 主角 / 標籤 / 心得..." 
+                class="w-full bg-paper/60 border border-borderWarm rounded-xl px-3.5 py-2 text-sm text-ink placeholder-[#8d9aa3] focus:outline-none focus:border-slateDeep focus:bg-card transition-colors"
+              />
+              <button type="button" id="clearSearchBtn" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-inkMuted hover:text-ink p-1" title="清除搜尋">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+              </button>
+            </div>
+
+            <div class="relative shrink-0">
+              <select 
+                id="sortSelect" 
+                class="appearance-none bg-paper/60 border border-borderWarm rounded-xl pl-3 pr-7 py-2 text-xs sm:text-sm text-ink focus:outline-none focus:border-slateDeep cursor-pointer"
+              >
+                <option value="score_desc">分數高→低</option>
+                <option value="score_asc">分數低→高</option>
+                <option value="date_desc">讀完最新</option>
+                <option value="publish_desc">發表最新</option>
+              </select>
+              <div class="pointer-events-none absolute inset-y-0 right-2 flex items-center text-inkMuted">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+              </div>
+            </div>
+          </div>
+
+          <!-- 第二排：複選標籤篩選觸發按鈕 + 評分篩選 -->
+          <div class="grid grid-cols-2 sm:grid-cols-12 gap-2 pt-0.5">
+            <!-- 複選標籤篩選下拉彈出面板 -->
+            <div class="relative col-span-1 sm:col-span-6" id="multiTagFilterWrapper">
+              <button 
+                type="button" 
+                onclick="toggleMultiTagDropdown(event)"
+                id="multiTagFilterBtn"
+                class="w-full flex items-center justify-between bg-card border border-borderWarm hover:border-slateDeep/60 rounded-xl px-3 py-2 text-xs text-ink focus:outline-none transition-colors"
+              >
+                <span id="multiTagFilterLabel" class="truncate">🏷️ 標籤複選篩選</span>
+                <svg id="multiTagFilterArrow" class="w-3.5 h-3.5 text-inkMuted shrink-0 ml-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+              </button>
+
+              <!-- 複選標籤彈出勾選面板 -->
+              <div id="multiTagDropdownPanel" onclick="event.stopPropagation()" class="hidden absolute left-0 mt-1.5 w-[290px] sm:w-[340px] bg-card border border-borderWarm rounded-2xl shadow-xl z-40 p-3.5 space-y-3">
+                <div class="flex items-center justify-between border-b border-borderWarm/70 pb-2">
+                  <span class="text-xs font-bold text-ink">勾選多個標籤（同時符合）</span>
+                  <button type="button" onclick="clearMultiTagFilters()" class="text-[11px] text-slateDeep hover:underline font-medium">清空已選</button>
+                </div>
+                <div id="multiTagCheckboxesContainer" class="max-h-60 overflow-y-auto space-y-3 pr-1">
+                  <!-- 動態渲染作者標籤、個人標籤、避雷標籤多選膠囊 -->
+                </div>
+                <div class="pt-1.5 border-t border-borderWarm/60 flex justify-end">
+                  <button type="button" onclick="closeMultiTagDropdown()" class="px-3.5 py-1.5 rounded-lg bg-slateDeep text-white text-xs font-medium hover:bg-slateHover">完成</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 評分區間篩選 -->
+            <div class="relative col-span-1 sm:col-span-4">
+              <select 
+                id="scoreFilterSelect" 
+                class="w-full appearance-none bg-card border border-borderWarm rounded-xl pl-3 pr-7 py-2 text-xs text-ink focus:outline-none focus:border-slateDeep cursor-pointer"
+              >
+                <option value="all">⭐ 全部評分區間</option>
+                <option value="4.5">4.5 分以上（神作）</option>
+                <option value="4.0">4.0 分以上（好看）</option>
+                <option value="3.0">3.0 分以上（合格）</option>
+                <option value="below_3">3.0 分以下（慎入）</option>
+              </select>
+              <div class="pointer-events-none absolute inset-y-0 right-2 flex items-center text-inkMuted">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+              </div>
+            </div>
+
+            <!-- 重置篩選按鈕 -->
+            <button 
+              type="button"
+              id="resetFiltersBtn" 
+              onclick="resetAllFilters()" 
+              class="hidden col-span-2 sm:col-span-2 py-2 px-2.5 rounded-xl bg-rose-50/90 text-terracotta border border-rose-200/80 text-xs font-medium hover:bg-rose-100/70 transition-colors text-center"
+            >
+              清除篩選
+            </button>
+          </div>
+
+          <!-- 已選複選標籤快捷移除列 -->
+          <div id="activeFilterPillsRow" class="hidden flex flex-wrap items-center gap-1.5 pt-1 border-t border-borderWarm/50">
+            <!-- 動態顯示已選篩選標籤 -->
+          </div>
+        </section>
+
+        <!-- 3. 書評卡片列表（預設顯示書名、作者、平台、字數、作者標籤、評級徽章、加權總分與五維度權重評分，其餘點擊展開） -->
+        <section id="bookList" class="space-y-3">
+          <!-- 動態渲染卡片 -->
+        </section>
+
+        <!-- 空白狀態提示 -->
+        <div id="emptyState" class="hidden bg-card/80 border border-dashed border-borderWarm rounded-2xl p-8 text-center my-4">
+          <p class="text-sm text-inkMuted mb-3">目前還沒有符合條件的書評紀錄</p>
+          <button type="button" onclick="openBookModal()" class="edit-only inline-flex items-center gap-1.5 bg-slateDeep text-white text-sm font-medium px-4 py-2 rounded-xl hover:bg-slateHover transition-colors">
+            <span>+ 評第一本書</span>
+          </button>
+        </div>
+
+        <!-- 4. 最下方單行統計儀表板 -->
+        <footer class="mt-6 pt-4 border-t border-dashed border-borderWarm">
+          <div class="bg-card/85 border border-borderWarm rounded-2xl px-4 py-3 flex items-center justify-around text-center shadow-[0_1px_2px_rgba(43,52,59,0.02)]">
+            <div class="flex items-baseline gap-2">
+              <span class="text-xs text-inkMuted">已評</span>
+              <span id="statCount" class="font-serif text-xl font-bold text-ink tabular-nums">0</span>
+              <span class="text-[11px] text-inkMuted">本</span>
+            </div>
+            <span class="h-4 w-[1px] bg-borderWarm"></span>
+            <div class="flex items-baseline gap-2">
+              <span class="text-xs text-inkMuted">均分</span>
+              <span id="statAvg" class="font-serif text-xl font-bold text-ink tabular-nums">0.00</span>
+            </div>
+            <span class="h-4 w-[1px] bg-borderWarm"></span>
+            <div class="flex items-baseline gap-2">
+              <span class="text-xs text-inkMuted">最高</span>
+              <span id="statMax" class="font-serif text-xl font-bold text-terracotta tabular-nums">0.00</span>
+            </div>
+          </div>
+        </footer>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- 5. 底部固定操作列（唯讀模式下自動隱藏） -->
+  <nav class="edit-only fixed bottom-0 inset-x-0 bg-paper/95 backdrop-blur-md border-t border-borderWarm z-30">
+    <div class="max-w-2xl mx-auto px-3 sm:px-4 py-3 grid grid-cols-5 gap-1.5 sm:gap-2">
+      <button 
+        type="button"
+        onclick="openWeightModal()" 
+        class="bg-card border border-borderWarm text-ink font-medium text-xs sm:text-sm py-2.5 sm:py-3 rounded-xl hover:bg-paperDark/60 active:scale-[0.98] transition-all shadow-[0_1px_2px_rgba(43,52,59,0.03)]"
+      >
+        權重
+      </button>
+      <button 
+        type="button"
+        onclick="openTagManagerModal()" 
+        class="bg-card border border-borderWarm text-ink font-medium text-xs sm:text-sm py-2.5 sm:py-3 rounded-xl hover:bg-paperDark/60 active:scale-[0.98] transition-all shadow-[0_1px_2px_rgba(43,52,59,0.03)]"
+      >
+        標籤管理
+      </button>
+      <button 
+        type="button"
+        onclick="openBookModal()" 
+        class="bg-slateDeep text-white font-medium text-xs sm:text-sm py-2.5 sm:py-3 rounded-xl hover:bg-slateHover active:scale-[0.98] transition-all shadow-sm"
+      >
+        + 評一本
+      </button>
+      <button 
+        type="button"
+        onclick="openToReadModal()" 
+        class="bg-card border border-borderWarm text-ink font-medium text-xs sm:text-sm py-2.5 sm:py-3 rounded-xl hover:bg-paperDark/60 active:scale-[0.98] transition-all shadow-[0_1px_2px_rgba(43,52,59,0.03)]"
+      >
+        待讀清單
+      </button>
+      <button 
+        type="button"
+        onclick="openSyncModal()" 
+        class="bg-card border border-borderWarm text-ink font-medium text-xs sm:text-sm py-2.5 sm:py-3 rounded-xl hover:bg-paperDark/60 active:scale-[0.98] transition-all shadow-[0_1px_2px_rgba(43,52,59,0.03)]"
+      >
+        備份/分享
+      </button>
+    </div>
+  </nav>
+
+  <!-- =========================================================
+       彈窗 A：權重設置 Modal
+       ========================================================= -->
+  <div id="weightModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-card w-full max-w-md rounded-2xl shadow-xl border border-borderWarm overflow-hidden animate-modal">
+      <div class="px-5 pt-5 pb-3 text-center border-b border-borderWarm/60">
+        <h2 class="font-serif text-lg font-bold text-ink">權重設置（合計需為 100）</h2>
+      </div>
+      
+      <div id="weightInputsList" class="p-5 space-y-4 max-h-[60vh] overflow-y-auto">
+        <!-- 動態渲染 5 個維度權重 -->
+      </div>
+
+      <div class="px-5 pb-5">
+        <div id="weightSumIndicator" class="text-sm font-medium mb-4 flex items-center gap-1.5 text-emerald-700">
+          <span>合計 100 ✓</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <button type="button" onclick="closeWeightModal()" class="py-2.5 rounded-xl border border-borderWarm bg-card text-ink text-sm font-medium hover:bg-paperDark/40">
+            取消
+          </button>
+          <button type="button" id="saveWeightBtn" onclick="saveWeights()" class="py-2.5 rounded-xl bg-slateDeep text-white text-sm font-medium hover:bg-slateHover disabled:opacity-40 disabled:cursor-not-allowed">
+            保存
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       彈窗 B：評一本新書 / 修改評分 Modal
+       ========================================================= -->
+  <div id="bookModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-end sm:items-center justify-center sm:p-4">
+    <div class="bg-card w-full max-w-lg rounded-t-2xl sm:rounded-2xl shadow-xl border border-borderWarm overflow-hidden animate-modal max-h-[92vh] flex flex-col">
+      <div class="px-5 pt-4 pb-3 text-center border-b border-borderWarm/60 shrink-0 flex items-center justify-between">
+        <span class="w-8"></span>
+        <h2 id="bookModalTitle" class="font-serif text-lg font-bold text-ink">評一本新書</h2>
+        <button type="button" onclick="closeBookModal()" class="w-8 h-8 flex items-center justify-center rounded-full text-inkMuted hover:bg-paperDark/60">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4 overflow-y-auto flex-1">
+        <input type="hidden" id="editBookId" value="" />
+
+        <!-- 書名 + 平台（下拉選單，預設晉江） -->
+        <div class="grid grid-cols-12 gap-3">
+          <div class="col-span-8">
+            <label class="block text-xs text-inkMuted mb-1">書名 <span class="text-terracotta">*</span></label>
+            <input type="text" id="inputTitle" placeholder="必填" class="w-full border border-borderWarm rounded-xl px-3.5 py-2.5 text-sm text-ink focus:outline-none focus:border-slateDeep" />
+          </div>
+          <div class="col-span-4">
+            <label class="block text-xs text-inkMuted mb-1">平台</label>
+            <div class="relative">
+              <select id="inputPlatform" class="w-full appearance-none border border-borderWarm rounded-xl pl-3 pr-7 py-2.5 text-sm text-ink focus:outline-none focus:border-slateDeep bg-card cursor-pointer">
+                <option value="晉江">晉江</option>
+                <option value="長佩">長佩</option>
+                <option value="PO18">PO18</option>
+                <option value="POPO">POPO</option>
+                <option value="番茄">番茄</option>
+                <option value="七貓">七貓</option>
+                <option value="AO3">AO3</option>
+                <option value="角角">角角</option>
+                <option value="其它">其它</option>
+              </select>
+              <div class="pointer-events-none absolute inset-y-0 right-2 flex items-center text-inkMuted">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-inkMuted mb-1">作者</label>
+            <input type="text" id="inputAuthor" placeholder="可留空" class="w-full border border-borderWarm rounded-xl px-3.5 py-2.5 text-sm text-ink focus:outline-none focus:border-slateDeep" />
+          </div>
+          <div>
+            <label class="block text-xs text-inkMuted mb-1">主角</label>
+            <input type="text" id="inputProtagonists" placeholder="如：主角A / 主角B" class="w-full border border-borderWarm rounded-xl px-3.5 py-2.5 text-sm text-ink focus:outline-none focus:border-slateDeep" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-inkMuted mb-1">作品發表日期</label>
+            <input type="date" id="inputPublishDate" class="w-full border border-borderWarm rounded-xl px-3.5 py-2.5 text-sm text-ink focus:outline-none focus:border-slateDeep bg-card" />
+          </div>
+          <div>
+            <label class="block text-xs text-inkMuted mb-1">讀完日期</label>
+            <input type="date" id="inputDate" class="w-full border border-borderWarm rounded-xl px-3.5 py-2.5 text-sm text-ink focus:outline-none focus:border-slateDeep bg-card" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-inkMuted mb-1">字數</label>
+            <input type="text" id="inputWordCount" placeholder="如：35萬字" class="w-full border border-borderWarm rounded-xl px-3.5 py-2.5 text-sm text-ink focus:outline-none focus:border-slateDeep" />
+          </div>
+          <div>
+            <label class="block text-xs text-inkMuted mb-1">授權廣播劇</label>
+            <div class="relative">
+              <select id="inputAudioDrama" class="w-full appearance-none border border-borderWarm rounded-xl pl-3.5 pr-8 py-2.5 text-sm text-ink focus:outline-none focus:border-slateDeep bg-card cursor-pointer">
+                <option value="無">無</option>
+                <option value="飯角">飯角</option>
+                <option value="漫播">漫播</option>
+                <option value="貓耳FM">貓耳FM</option>
+                <option value="喜马拉雅">喜马拉雅</option>
+                <option value="其它">其它</option>
+              </select>
+              <div class="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-inkMuted">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs text-inkMuted mb-1">小說連結</label>
+          <input type="url" id="inputLink" placeholder="https://..." class="w-full border border-borderWarm rounded-xl px-3.5 py-2.5 text-sm text-ink focus:outline-none focus:border-slateDeep" />
+        </div>
+
+        <div>
+          <label class="block text-xs text-inkMuted mb-1">文案</label>
+          <textarea id="inputSynopsis" rows="3" placeholder="貼上小說官方簡介或文案（首頁卡片點擊展開後檢視）" class="w-full border border-borderWarm rounded-xl p-3.5 text-sm text-ink focus:outline-none focus:border-slateDeep resize-none"></textarea>
+        </div>
+
+        <!-- 1. 作者標籤多選區 -->
+        <div>
+          <label class="block text-xs text-inkMuted mb-2">作者標籤（原作設定/題材，可多選、可自定義）</label>
+          <div id="genresPool" class="flex flex-wrap gap-1.5 mb-2.5">
+            <!-- 動態渲染作者標籤 -->
+          </div>
+          <div class="flex gap-2">
+            <input type="text" id="customGenreInput" placeholder="自定義作者標籤，如：賽博龐克" class="flex-1 border border-borderWarm rounded-xl px-3.5 py-2 text-sm text-ink focus:outline-none focus:border-slateDeep" />
+            <button type="button" onclick="addCustomGenreFromModal()" class="px-4 py-2 rounded-xl border border-borderWarm bg-card text-sm text-ink font-medium hover:bg-paperDark/50 shrink-0">
+              添加
+            </button>
+          </div>
+        </div>
+
+        <!-- 2. 個人標籤多選區 -->
+        <div>
+          <label class="block text-xs text-inkMuted mb-2">個人標籤（私人閱讀分類/感受，可多選、可自定義）</label>
+          <div id="personalTagsPool" class="flex flex-wrap gap-1.5 mb-2.5">
+            <!-- 動態渲染個人標籤 -->
+          </div>
+          <div class="flex gap-2">
+            <input type="text" id="customPersonalTagInput" placeholder="自定義個人標籤，如：熬夜必看、二刷預定" class="flex-1 border border-borderWarm rounded-xl px-3.5 py-2 text-sm text-ink focus:outline-none focus:border-slateDeep" />
+            <button type="button" onclick="addCustomPersonalTagFromModal()" class="px-4 py-2 rounded-xl border border-borderWarm bg-card text-sm text-ink font-medium hover:bg-paperDark/50 shrink-0">
+              添加
+            </button>
+          </div>
+        </div>
+
+        <!-- 五個維度滑桿區塊 -->
+        <div id="slidersContainer" class="space-y-4 pt-1">
+          <!-- 動態渲染滑桿 -->
+        </div>
+
+        <!-- 加權總分即時預覽框 -->
+        <div class="bg-paper rounded-xl px-4 py-3.5 flex items-center justify-between border border-borderWarm/70">
+          <span class="text-sm text-inkMuted font-medium">加權總分（5 分制）</span>
+          <span id="liveTotalScore" class="font-serif text-2xl font-bold text-terracotta tabular-nums">0.00</span>
+        </div>
+
+        <!-- 3. 避雷標籤多選區 -->
+        <div>
+          <label class="block text-xs text-inkMuted mb-2">避雷標籤（可多選，可自定義）</label>
+          <div id="tagsPool" class="flex flex-wrap gap-1.5 mb-2.5">
+            <!-- 動態渲染標籤 -->
+          </div>
+          <div class="flex gap-2">
+            <input type="text" id="customTagInput" placeholder="自定義避雷標籤，如：台詞油膩" class="flex-1 border border-borderWarm rounded-xl px-3.5 py-2 text-sm text-ink focus:outline-none focus:border-slateDeep" />
+            <button type="button" onclick="addCustomTag()" class="px-4 py-2 rounded-xl border border-borderWarm bg-card text-sm text-ink font-medium hover:bg-paperDark/50 shrink-0">
+              添加
+            </button>
+          </div>
+        </div>
+
+        <!-- 無雷心得、有雷心得與個人筆記（不公開） -->
+        <div>
+          <label class="block text-xs text-inkMuted mb-1">無雷心得（亮點 + 短板）</label>
+          <textarea id="inputReview" rows="3" placeholder="例：互動自然、氛圍強；短板是後期倉促（請勿包含劇透）" class="w-full border border-borderWarm rounded-xl p-3.5 text-sm text-ink focus:outline-none focus:border-slateDeep resize-none"></textarea>
+        </div>
+
+        <div>
+          <label class="block text-xs text-terracotta font-medium mb-1">有雷心得（含劇透內容，展開後需二次點擊閱讀）</label>
+          <textarea id="inputSpoilerReview" rows="3" placeholder="記錄關鍵情節轉折、結局劇透或深度吐槽..." class="w-full border border-rose-200/80 bg-rose-50/20 rounded-xl p-3.5 text-sm text-ink focus:outline-none focus:border-terracotta resize-none"></textarea>
+        </div>
+
+        <div>
+          <label class="flex items-center justify-between text-xs text-slateDeep font-medium mb-1">
+            <span>🔒 個人筆記（僅自己可見，公開分享與生成分享圖片時會自動隱藏）</span>
+            <span class="text-[10px] bg-slateDeep/10 text-slateDeep px-2 py-0.5 rounded-full">私密不公開</span>
+          </label>
+          <textarea id="inputPrivateNote" rows="2" placeholder="記錄私密碎碎念、購買章節紀錄或僅供自己備忘的內容..." class="w-full border border-slateDeep/30 bg-paper/50 rounded-xl p-3.5 text-sm text-ink focus:outline-none focus:border-slateDeep resize-none"></textarea>
+        </div>
+      </div>
+
+      <!-- 底部保存按鈕 -->
+      <div class="px-5 py-3.5 border-t border-borderWarm bg-card grid grid-cols-2 gap-3 shrink-0">
+        <button type="button" onclick="closeBookModal()" class="py-2.5 rounded-xl border border-borderWarm bg-card text-ink text-sm font-medium hover:bg-paperDark/40">
+          取消
+        </button>
+        <button type="button" onclick="saveBook()" class="py-2.5 rounded-xl bg-slateDeep text-white text-sm font-medium hover:bg-slateHover">
+          保存
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       彈窗 C：標籤管理獨立頁面（統合管理作者標籤、個人標籤與避雷標籤）
+       ========================================================= -->
+  <div id="tagManagerModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-end sm:items-center justify-center sm:p-4">
+    <div class="bg-card w-full max-w-lg rounded-t-2xl sm:rounded-2xl shadow-xl border border-borderWarm overflow-hidden animate-modal max-h-[92vh] flex flex-col">
+      <div class="px-5 pt-4 pb-3 border-b border-borderWarm/60 flex items-center justify-between shrink-0">
+        <span class="w-8"></span>
+        <h2 class="font-serif text-lg font-bold text-ink">標籤庫管理</h2>
+        <button type="button" onclick="closeTagManagerModal()" class="w-8 h-8 flex items-center justify-center rounded-full text-inkMuted hover:bg-paperDark/60">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4 overflow-y-auto flex-1">
+        <!-- 三分類切換頁籤 -->
+        <div class="grid grid-cols-3 gap-1.5 bg-paper p-1 rounded-xl border border-borderWarm/80">
+          <button type="button" id="tabAuthorTags" onclick="switchTagManagerTab('author')" class="py-2 rounded-lg text-xs sm:text-sm font-medium bg-card text-ink shadow-xs transition-all">
+            作者標籤
+          </button>
+          <button type="button" id="tabPersonalTags" onclick="switchTagManagerTab('personal')" class="py-2 rounded-lg text-xs sm:text-sm font-medium text-inkMuted hover:text-ink transition-all">
+            個人標籤
+          </button>
+          <button type="button" id="tabWarningTags" onclick="switchTagManagerTab('warning')" class="py-2 rounded-lg text-xs sm:text-sm font-medium text-inkMuted hover:text-ink transition-all">
+            避雷標籤
+          </button>
+        </div>
+
+        <!-- 新增標籤表單（支援逗號批量新增） -->
+        <div class="bg-paper/60 border border-borderWarm rounded-xl p-3.5 space-y-2">
+          <label id="tagManagerInputLabel" class="block text-xs font-medium text-inkMuted">新增作者標籤（支援中英文逗號批量添加）</label>
+          <div class="flex gap-2">
+            <input type="text" id="tagManagerNewInput" placeholder="如：破鏡重圓, 強強, 救贖" class="flex-1 bg-card border border-borderWarm rounded-xl px-3.5 py-2 text-sm text-ink focus:outline-none focus:border-slateDeep" />
+            <button type="button" onclick="addTagFromManager()" class="px-4 py-2 rounded-xl bg-slateDeep text-white text-sm font-medium hover:bg-slateHover shrink-0">
+              新增
+            </button>
+          </div>
+        </div>
+
+        <!-- 標籤列表與統計 -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <span id="tagManagerListTitle" class="text-xs font-medium text-inkMuted">目前共有 0 個作者標籤</span>
+            <button type="button" onclick="resetDefaultTagsInManager()" class="text-xs text-slateDeep hover:underline font-medium">
+              一鍵恢復預設標籤
+            </button>
+          </div>
+          <div id="tagManagerListContainer" class="space-y-2 max-h-[42vh] overflow-y-auto pr-0.5">
+            <!-- 動態渲染標籤項目 -->
+          </div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 border-t border-borderWarm bg-card shrink-0">
+        <button type="button" onclick="closeTagManagerModal()" class="w-full py-2.5 rounded-xl bg-slateDeep text-white text-sm font-medium hover:bg-slateHover">
+          完成
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       彈窗 D：備份/導入 與 公開唯讀分享鏈結 Modal
+       ========================================================= -->
+  <div id="syncModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-end sm:items-center justify-center sm:p-4">
+    <div class="bg-card w-full max-w-lg rounded-t-2xl sm:rounded-2xl shadow-xl border border-borderWarm overflow-hidden animate-modal max-h-[92vh] flex flex-col">
+      <div class="px-5 pt-4 pb-3 border-b border-borderWarm/60 flex items-center justify-between shrink-0">
+        <span class="w-8"></span>
+        <h2 class="font-serif text-lg font-bold text-ink">雲端硬碟備份與公開分享</h2>
+        <button type="button" onclick="closeSyncModal()" class="w-8 h-8 flex items-center justify-center rounded-full text-inkMuted hover:bg-paperDark/60">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-5 overflow-y-auto flex-1">
+        
+        <!-- 區塊 0（最上方）：公開唯讀分享鏈結 -->
+        <div class="bg-slateDeep/[0.06] border border-slateDeep/30 rounded-xl p-4 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-slateDeep flex items-center gap-1.5">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
+              <span>公開唯讀分享鏈結</span>
+            </h3>
+            <span class="text-[11px] bg-slateDeep text-white px-2 py-0.5 rounded-full">僅供瀏覽 · 隱藏個人筆記</span>
+          </div>
+          <p class="text-xs text-inkMuted leading-relaxed">
+            生成包含目前所有公開書評與待讀清單的唯讀網址（自動過濾「個人筆記」）。訪客打開鏈結後僅能瀏覽、搜尋與篩選，無法新增、修改或刪除任何內容。
+          </p>
+          <div class="flex gap-2">
+            <input type="text" id="publicShareUrlInput" readonly placeholder="點擊右側按鈕生成公開分享網址..." class="flex-1 bg-card border border-borderWarm rounded-xl px-3 py-2 text-xs text-inkMuted font-mono focus:outline-none select-all" />
+            <button type="button" onclick="generateAndCopyShareLink()" class="px-3.5 py-2 rounded-xl bg-slateDeep text-white text-xs font-medium hover:bg-slateHover shrink-0 transition-colors">
+              生成並複製鏈結
+            </button>
+          </div>
+          <div class="flex justify-end">
+            <button type="button" onclick="previewPublicShareLink()" class="text-[11px] text-slateDeep hover:underline font-medium">
+              立即在當前視窗預覽訪客視角 →
+            </button>
+          </div>
+        </div>
+
+        <!-- 區塊 1：導出資料至雲端硬碟 -->
+        <div class="bg-paper rounded-xl p-4 border border-borderWarm/80 space-y-3">
+          <div class="flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full bg-slateDeep text-white text-xs flex items-center justify-center font-bold">1</span>
+            <h3 class="text-sm font-bold text-ink">導出資料庫（存至 iCloud / Google Drive）</h3>
+          </div>
+          <p class="text-xs text-inkMuted leading-relaxed">
+            將全部書評、自定義標籤、私人筆記、待讀清單與權重設定打包為備份檔。手機端點擊後可直接在系統選單選擇「儲存到檔案」存入 <strong>iCloud 雲碟</strong> 或 <strong>Google 雲端硬碟</strong>。
+          </p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button type="button" onclick="exportBackupJSON()" class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-slateDeep text-white text-xs sm:text-sm font-medium hover:bg-slateHover transition-colors">
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+              <span>導出完整備份檔 (.json)</span>
+            </button>
+            <button type="button" onclick="exportCSV()" class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border border-borderWarm bg-card text-ink text-xs sm:text-sm font-medium hover:bg-paperDark/50 transition-colors">
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+              <span>導出 Excel 表格 (.csv)</span>
+            </button>
+          </div>
+          <button type="button" onclick="copyBackupText()" class="w-full py-2 rounded-xl border border-dashed border-borderWarm bg-card/70 text-xs text-inkMuted hover:text-ink hover:border-slateDeep/50 transition-colors">
+            一鍵複製 JSON 備份文字碼（方便貼到雲端筆記跨裝置同步）
+          </button>
+        </div>
+
+        <!-- 區塊 2：從雲端硬碟導入還原 -->
+        <div class="bg-paper rounded-xl p-4 border border-borderWarm/80 space-y-3">
+          <div class="flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full bg-slateDeep text-white text-xs flex items-center justify-center font-bold">2</span>
+            <h3 class="text-sm font-bold text-ink">從雲端硬碟 / 本機導入還原</h3>
+          </div>
+          <p class="text-xs text-inkMuted leading-relaxed">
+            從 <strong>iCloud Drive</strong>、<strong>Google Drive</strong> 或本機資料夾選取先前導出的 <code class="bg-card px-1.5 py-0.5 rounded border border-borderWarm">.json</code> 備份檔，支援「合併新增」或「覆蓋還原」。
+          </p>
+
+          <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" onchange="handleImportFileSelect(event)" />
+          
+          <button type="button" onclick="document.getElementById('importFileInput').click()" class="w-full py-3 px-4 rounded-xl border-2 border-dashed border-slateDeep/40 bg-card hover:bg-slateDeep/5 text-slateDeep text-sm font-medium flex items-center justify-center gap-2 transition-colors">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+            <span>選擇備份檔案 (.json)</span>
+          </button>
+
+          <!-- 貼上文字碼導入 -->
+          <details class="group">
+            <summary class="text-xs text-inkMuted cursor-pointer hover:text-ink select-none list-none flex items-center gap-1">
+              <span>▸ 或貼上 JSON 備份文字碼還原</span>
+            </summary>
+            <div class="mt-2 space-y-2">
+              <textarea id="pasteJsonInput" rows="3" placeholder="在此貼上備份的 JSON 內容..." class="w-full bg-card border border-borderWarm rounded-xl p-2.5 text-xs font-mono text-ink focus:outline-none focus:border-slateDeep"></textarea>
+              <button type="button" onclick="handleImportText()" class="w-full py-2 rounded-xl bg-slateDeep text-white text-xs font-medium hover:bg-slateHover">
+                解析文字碼並導入
+              </button>
+            </div>
+          </details>
+
+          <!-- 導入確認區（讀取檔案後動態顯示） -->
+          <div id="importConfirmBox" class="hidden bg-card border border-slateDeep/30 rounded-xl p-3.5 space-y-2.5">
+            <div id="importSummaryText" class="text-xs text-ink font-medium"></div>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" onclick="applyImportedData('merge')" class="py-2 px-3 rounded-lg bg-slateDeep text-white text-xs font-medium hover:bg-slateHover">
+                合併新增（保留現有）
+              </button>
+              <button type="button" onclick="applyImportedData('replace')" class="py-2 px-3 rounded-lg border border-rose-200 bg-rose-50 text-terracotta text-xs font-medium hover:bg-rose-100">
+                覆蓋還原（替換全部）
+              </button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       彈窗 E：單本評書分享圖片生成器 Modal
+       ========================================================= -->
+  <div id="shareCardModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-end sm:items-center justify-center sm:p-4">
+    <div class="bg-card w-full max-w-md rounded-t-2xl sm:rounded-2xl shadow-xl border border-borderWarm overflow-hidden animate-modal max-h-[94vh] flex flex-col">
+      <div class="px-5 pt-4 pb-3 border-b border-borderWarm/60 flex items-center justify-between shrink-0">
+        <span class="w-8"></span>
+        <h2 class="font-serif text-lg font-bold text-ink">生成書評分享圖片</h2>
+        <button type="button" onclick="closeShareCardModal()" class="w-8 h-8 flex items-center justify-center rounded-full text-inkMuted hover:bg-paperDark/60">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- 預覽區域（將被 html2canvas 截取為高解析度圖片，不含私人筆記與有雷劇透） -->
+      <div class="p-4 sm:p-5 overflow-y-auto flex-1 bg-paperDark/50 flex justify-center">
+        <div id="shareCardCaptureTarget" class="w-full max-w-[360px] bg-paper rounded-2xl p-5 border border-borderWarm shadow-sm text-ink">
+          <div class="flex items-center justify-between border-b border-borderWarm pb-2.5 mb-3.5">
+            <span class="font-serif text-xs font-bold tracking-widest text-slateDeep">小說心得與MurMur</span>
+            <span id="scDate" class="text-[11px] text-inkMuted tabular-nums"></span>
+          </div>
+
+          <div class="flex items-start justify-between gap-3 mb-2">
+            <div class="min-w-0">
+              <h3 id="scTitle" class="font-serif text-xl font-bold text-ink leading-snug break-words"></h3>
+              <p id="scMeta" class="text-xs text-inkMuted mt-1"></p>
+            </div>
+            <div class="text-right shrink-0">
+              <div id="scScore" class="font-serif text-3xl font-bold text-terracotta tabular-nums leading-none"></div>
+              <span id="scVerdict" class="inline-block mt-1.5 text-[10px] font-medium px-2 py-0.5 rounded border"></span>
+            </div>
+          </div>
+
+          <!-- 標籤列 -->
+          <div id="scTagsRow" class="flex flex-wrap gap-1.5 my-3"></div>
+
+          <!-- 五維度條狀圖 -->
+          <div id="scDimensionsBox" class="bg-card rounded-xl p-3 border border-borderWarm/80 space-y-2 mb-3"></div>
+
+          <!-- 無雷心得（確保分享圖片不外洩劇透與個人筆記） -->
+          <div id="scReviewBox" class="bg-card rounded-xl p-3.5 border border-borderWarm/80 mb-3">
+            <div class="text-[10px] font-semibold text-inkMuted mb-1">無雷短評</div>
+            <p id="scReviewText" class="text-xs text-ink/90 leading-relaxed whitespace-pre-line break-words"></p>
+          </div>
+
+          <!-- 避雷提示（若有） -->
+          <div id="scWarningRow" class="hidden flex flex-wrap items-center gap-1 mb-3"></div>
+
+          <div class="pt-2 border-t border-dashed border-borderWarm flex items-center justify-between text-[10px] text-inkMuted">
+            <span>5 分制加權閱讀手札</span>
+            <span>無劇透分享卡</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 border-t border-borderWarm bg-card grid grid-cols-2 gap-3 shrink-0">
+        <button type="button" onclick="closeShareCardModal()" class="py-2.5 rounded-xl border border-borderWarm bg-card text-ink text-sm font-medium hover:bg-paperDark/40">
+          關閉
+        </button>
+        <button type="button" id="downloadShareImgBtn" onclick="downloadShareCardImage()" class="py-2.5 rounded-xl bg-slateDeep text-white text-sm font-medium hover:bg-slateHover flex items-center justify-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+          <span>保存 / 分享圖片</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       彈窗 F：待讀清單完整管理與數字調序 Modal
+       ========================================================= -->
+  <div id="toReadModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-end sm:items-center justify-center sm:p-4">
+    <div class="bg-card w-full max-w-lg rounded-t-2xl sm:rounded-2xl shadow-xl border border-borderWarm overflow-hidden animate-modal max-h-[92vh] flex flex-col">
+      <div class="px-5 pt-4 pb-3 border-b border-borderWarm/60 flex items-center justify-between shrink-0">
+        <span class="w-8"></span>
+        <h2 class="font-serif text-lg font-bold text-ink">待讀清單管理（前 5 本顯示於首頁）</h2>
+        <button type="button" onclick="closeToReadModal()" class="w-8 h-8 flex items-center justify-center rounded-full text-inkMuted hover:bg-paperDark/60">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4 overflow-y-auto flex-1">
+        <!-- 新增待讀表單（含順序數字輸入，默認排到最後） -->
+        <div class="edit-only bg-paper/70 border border-borderWarm rounded-xl p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-ink">新增待讀小說</span>
+            <span class="text-[11px] text-inkMuted">順序留空默認排在最後</span>
+          </div>
+          <div class="grid grid-cols-12 gap-2">
+            <input type="text" id="toReadTitleInput" placeholder="書名（必填）" class="col-span-6 bg-card border border-borderWarm rounded-xl px-3 py-2 text-xs text-ink focus:outline-none focus:border-slateDeep" />
+            <input type="text" id="toReadAuthorInput" placeholder="作者（選填）" class="col-span-4 bg-card border border-borderWarm rounded-xl px-3 py-2 text-xs text-ink focus:outline-none focus:border-slateDeep" />
+            <input type="number" id="toReadOrderInput" min="1" placeholder="順序" title="輸入插入的順序數字（預設排到最後）" class="col-span-2 bg-card border border-borderWarm rounded-xl px-2 py-2 text-xs text-center text-ink focus:outline-none focus:border-slateDeep tabular-nums" />
+          </div>
+          <div class="flex gap-2">
+            <input type="text" id="toReadNoteInput" placeholder="來源 / 推薦人 / 備註（選填）" class="flex-1 bg-card border border-borderWarm rounded-xl px-3 py-2 text-xs text-ink focus:outline-none focus:border-slateDeep" />
+            <button type="button" onclick="addToReadItem()" class="px-4 py-2 rounded-xl bg-slateDeep text-white text-xs font-medium hover:bg-slateHover shrink-0">
+              加入清單
+            </button>
+          </div>
+        </div>
+
+        <!-- 快捷排序與數字調序說明 -->
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs text-inkMuted">在左側數字框輸入新順序（如 1）即可調換位置：</span>
+          <div class="edit-only flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="sortToReadList('newest')" class="px-2.5 py-1 rounded-lg border border-borderWarm bg-card text-[11px] text-inkMuted hover:text-ink">按最新加入</button>
+            <button type="button" onclick="sortToReadList('title')" class="px-2.5 py-1 rounded-lg border border-borderWarm bg-card text-[11px] text-inkMuted hover:text-ink">按書名排序</button>
+          </div>
+        </div>
+
+        <!-- 完整待讀清單 -->
+        <div id="fullToReadList" class="space-y-2">
+          <!-- 動態渲染 -->
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 border-t border-borderWarm bg-card shrink-0">
+        <button type="button" onclick="closeToReadModal()" class="w-full py-2.5 rounded-xl bg-slateDeep text-white text-sm font-medium hover:bg-slateHover">
+          完成
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       彈窗 G：自訂確認刪除對話框（取代系統 confirm()）
+       ========================================================= -->
+  <div id="confirmDeleteModal" class="hidden fixed inset-0 z-[60] bg-slate-900/45 flex items-center justify-center p-4">
+    <div class="bg-card w-full max-w-xs rounded-2xl p-5 shadow-xl border border-borderWarm text-center space-y-4 animate-modal">
+      <h3 class="font-serif text-base font-bold text-ink">確定刪除這本評分？</h3>
+      <p id="deleteBookNameDisplay" class="text-xs text-inkMuted">刪除後將無法恢復，建議先導出備份。</p>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button type="button" onclick="closeConfirmDelete()" class="py-2 rounded-xl border border-borderWarm text-xs font-medium text-ink hover:bg-paperDark/40">
+          取消
+        </button>
+        <button type="button" onclick="confirmDeleteBook()" class="py-2 rounded-xl bg-terracotta text-white text-xs font-medium hover:opacity-90">
+          確認刪除
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       核心應用邏輯腳本
+       ========================================================= -->
+  <script>
+    const STORAGE_KEY = 'novel_murmur_db_v3';
+
+    const DEFAULT_DIMENSIONS = [
+      { key: 'plot', name: '劇情', desc: '節奏 / 邏輯 / 不爛尾', weight: 30 },
+      { key: 'character', name: '人物', desc: '動機 / 人設 / 成長', weight: 25 },
+      { key: 'writing', name: '文筆', desc: '敘事清楚 / 描寫', weight: 20 },
+      { key: 'atmosphere', name: '氛圍', desc: '情緒 / CP 張力', weight: 15 },
+      { key: 'setting', name: '設定', desc: '題材 / 世界觀', weight: 10 }
+    ];
+
+    const DEFAULT_AUTHOR_TAGS = [
+      'GL', 'BL', 'BG', '無CP', '小鎮', '懸疑推理', '無限流',
+      '現代都市', '古代架空', '娛樂圈', '校園', '末世科幻', '仙俠修真', '破鏡重圓', '強強'
+    ];
+
+    const DEFAULT_PERSONAL_TAGS = [
+      '熬夜必看', '二刷預定', '睡前讀物', '文荒可擼', 'CP超好嗑', '淚點預警', '輕鬆下飯', '慢熱佳作'
+    ];
+
+    const DEFAULT_WARNING_TAGS = [
+      '強制', '囚禁/虐待', '爛尾', '狗血誤會', '人設崩壞',
+      '文筆尷尬', '攻受控雷', '結局BE', '節奏拖沓'
+    ];
+
+    const SAMPLE_BOOKS = [
+      {
+        id: 'sample-book-1',
+        title: '意歡',
+        platform: '晉江',
+        author: '恹恹',
+        protagonists: '沈意歡 / 顧言',
+        publishDate: '2026-08-15',
+        date: '2026-11-27',
+        wordCount: '28萬字',
+        audioDrama: '無',
+        link: '',
+        synopsis: '小鎮日常與情感拉扯，慢節奏寫實向作品。',
+        authorTags: ['GL', '小鎮'],
+        personalTags: ['睡前讀物'],
+        scores: { plot: 3.2, character: 3.5, writing: 3.4, atmosphere: 3.0, setting: 3.1 },
+        tags: ['節奏拖沓'],
+        review: '氛圍細膩自然，前中期小鎮生活感很足，尾聲收尾稍顯平淡。',
+        spoilerReview: '中段兩人誤會解除得較快，關鍵轉折可以再多一點鋪墊。',
+        privateNote: '第 42 章小鎮雨夜對手戲很戳我，留作日後重溫標記。',
+        updatedAt: Date.now()
+      }
+    ];
+
+    const SAMPLE_TO_READ = [
+      { id: 'tr-1', title: '長夜難明', author: '紫金陳', note: '朋友強烈推薦的社會派推理', addedAt: Date.now() - 3000 },
+      { id: 'tr-2', title: '小蘑菇', author: '一十四洲', note: '末世廢土經典', addedAt: Date.now() - 2000 },
+      { id: 'tr-3', title: '探虛陵', author: '君sola', note: '懸疑盜墓長篇', addedAt: Date.now() - 1000 }
+    ];
+
+    const appState = {
+      dimensions: DEFAULT_DIMENSIONS.map(d => ({ ...d })),
+      authorTags: [...DEFAULT_AUTHOR_TAGS],
+      personalTags: [...DEFAULT_PERSONAL_TAGS],
+      customTags: [...DEFAULT_WARNING_TAGS],
+      books: [],
+      toReadList: []
+    };
+
+    let isReadonlyMode = false;
+    let currentFormScores = { plot: 0, character: 0, writing: 0, atmosphere: 0, setting: 0 };
+    let currentFormAuthorTags = new Set();
+    let currentFormPersonalTags = new Set();
+    let currentFormWarningTags = new Set();
+    let selectedFilterTags = new Set();
+    let currentTagManagerTab = 'author';
+    let pendingDeleteId = null;
+    let pendingImportData = null;
+
+    function normalizeBookRecord(book) {
+      let authorTags = [];
+      if (Array.isArray(book.authorTags)) {
+        authorTags = book.authorTags.filter(Boolean);
+      } else if (Array.isArray(book.genres)) {
+        authorTags = book.genres.filter(Boolean);
+      } else if (typeof book.genre === 'string' && book.genre.trim()) {
+        authorTags = book.genre.split(/[\/,，、\s]+/).map(s => s.trim()).filter(Boolean);
+      }
+
+      const personalTags = Array.isArray(book.personalTags) ? book.personalTags.filter(Boolean) : [];
+      const warningTags = Array.isArray(book.tags) ? book.tags.filter(Boolean) : [];
+
+      const reviewText = book.review !== undefined
+        ? book.review
+        : (book.spoilerFreeReview !== undefined ? book.spoilerFreeReview : (book.comment || ''));
+
+      return {
+        ...book,
+        platform: book.platform || '晉江',
+        audioDrama: book.audioDrama || '無',
+        authorTags,
+        personalTags,
+        tags: warningTags,
+        review: reviewText,
+        spoilerReview: book.spoilerReview || '',
+        privateNote: book.privateNote || ''
+      };
+    }
+
+    function encodeSharePayload(obj) {
+      const jsonStr = JSON.stringify(obj);
+      const bytes = new TextEncoder().encode(jsonStr);
+      let binStr = '';
+      for (let i = 0; i < bytes.length; i++) {
+        binStr += String.fromCharCode(bytes[i]);
+      }
+      return btoa(binStr).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function decodeSharePayload(b64Url) {
+      let b64 = b64Url.replace(/-/g, '+').replace(/_/g, '/');
+      while (b64.length % 4) b64 += '=';
+      const binStr = atob(b64);
+      const bytes = new Uint8Array(binStr.length);
+      for (let i = 0; i < binStr.length; i++) {
+        bytes[i] = binStr.charCodeAt(i);
+      }
+      const jsonStr = new TextDecoder().decode(bytes);
+      return JSON.parse(jsonStr);
+    }
+
+    function checkShareHashMode() {
+      const hash = window.location.hash || '';
+      if (!hash.startsWith('#share=')) return false;
+
+      try {
+        const encoded = hash.slice(7);
+        const shared = decodeSharePayload(encoded);
+        if (!shared || !Array.isArray(shared.b)) return false;
+
+        isReadonlyMode = true;
+        document.body.classList.add('readonly-mode');
+        document.getElementById('readonlyBanner').classList.remove('hidden');
+        document.getElementById('readonlyToReadBtnText').classList.remove('hidden');
+
+        if (Array.isArray(shared.d) && shared.d.length === 5) {
+          appState.dimensions = shared.d;
+        }
+        appState.books = shared.b.map(normalizeBookRecord);
+        appState.toReadList = Array.isArray(shared.t) ? shared.t : [];
+        return true;
+      } catch (e) {
+        console.warn('無法解析公開分享鏈結參數:', e);
+        return false;
+      }
+    }
+
+    function exitReadonlyMode() {
+      try {
+        if (window.location.protocol !== 'blob:' && window.location.protocol !== 'file:') {
+          history.replaceState(null, '', window.location.pathname + window.location.search);
+        } else {
+          window.location.hash = '';
+        }
+      } catch (e) {
+        try {
+          window.location.hash = '';
+        } catch (_) {
+          // 忽略沙盒環境對 hash 寫入的限制
+        }
+      }
+      isReadonlyMode = false;
+      document.body.classList.remove('readonly-mode');
+      document.getElementById('readonlyBanner').classList.add('hidden');
+      document.getElementById('readonlyToReadBtnText').classList.add('hidden');
+      loadState();
+      refreshAllViews();
+      showToast('已返回你的私人書庫');
+    }
+
+    function initApp() {
+      const inShareMode = checkShareHashMode();
+      if (!inShareMode) {
+        loadState();
+      }
+      bindGlobalEvents();
+      refreshAllViews();
+    }
+
+    function refreshAllViews() {
+      renderStats();
+      renderTagFilterOptions();
+      renderSidebarToRead();
+      renderBookList();
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('novel_murmur_db_v2') || localStorage.getItem('novel_rater_db_v1');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed.dimensions) && parsed.dimensions.length === 5) {
+            appState.dimensions = parsed.dimensions;
+          }
+          if (Array.isArray(parsed.authorTags) && parsed.authorTags.length > 0) {
+            appState.authorTags = parsed.authorTags;
+          } else if (Array.isArray(parsed.genres) && parsed.genres.length > 0) {
+            appState.authorTags = parsed.genres;
+          }
+          if (Array.isArray(parsed.personalTags) && parsed.personalTags.length > 0) {
+            appState.personalTags = parsed.personalTags;
+          }
+          if (Array.isArray(parsed.customTags) && parsed.customTags.length > 0) {
+            appState.customTags = parsed.customTags;
+          }
+          if (Array.isArray(parsed.books)) {
+            appState.books = parsed.books.map(normalizeBookRecord);
+          }
+          if (Array.isArray(parsed.toReadList)) {
+            appState.toReadList = parsed.toReadList;
+          } else {
+            appState.toReadList = [...SAMPLE_TO_READ];
+          }
+        } else {
+          appState.books = [...SAMPLE_BOOKS];
+          appState.toReadList = [...SAMPLE_TO_READ];
+          saveState();
+        }
+      } catch (e) {
+        console.error('讀取本地資料失敗:', e);
+        appState.books = [...SAMPLE_BOOKS];
+        appState.toReadList = [...SAMPLE_TO_READ];
+      }
+    }
+
+    function saveState() {
+      if (isReadonlyMode) return;
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {
+        showToast('儲存空間不足，建議導出備份檔', 'error');
+      }
+    }
+
+    function bindGlobalEvents() {
+      const searchInput = document.getElementById('searchInput');
+      const clearSearchBtn = document.getElementById('clearSearchBtn');
+      const sortSelect = document.getElementById('sortSelect');
+      const scoreFilterSelect = document.getElementById('scoreFilterSelect');
+
+      searchInput.addEventListener('input', () => {
+        clearSearchBtn.classList.toggle('hidden', !searchInput.value.trim());
+        updateResetFilterBtnVisibility();
+        renderBookList();
+      });
+
+      clearSearchBtn.addEventListener('click', () => {
+        searchInput.value = '';
+        clearSearchBtn.classList.add('hidden');
+        updateResetFilterBtnVisibility();
+        renderBookList();
+      });
+
+      sortSelect.addEventListener('change', () => {
+        renderBookList();
+      });
+
+      scoreFilterSelect.addEventListener('change', () => {
+        updateResetFilterBtnVisibility();
+        renderBookList();
+      });
+
+      document.addEventListener('click', (e) => {
+        const wrapper = document.getElementById('multiTagFilterWrapper');
+        if (wrapper && !wrapper.contains(e.target)) {
+          closeMultiTagDropdown();
+        }
+      });
+
+      document.getElementById('customGenreInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); addCustomGenreFromModal(); }
+      });
+
+      document.getElementById('customPersonalTagInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); addCustomPersonalTagFromModal(); }
+      });
+
+      document.getElementById('customTagInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); addCustomTag(); }
+      });
+
+      document.getElementById('tagManagerNewInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); addTagFromManager(); }
+      });
+
+      document.getElementById('toReadTitleInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); addToReadItem(); }
+      });
+    }
+
+    function calculateWeightedScore(scoresObj) {
+      let total = 0;
+      for (const dim of appState.dimensions) {
+        const val = Number(scoresObj[dim.key]) || 0;
+        const w = Number(dim.weight) || 0;
+        total += val * (w / 100);
+      }
+      return Math.round(total * 100) / 100;
+    }
+
+    function getVerdictBadge(score) {
+      if (score >= 4.5) return { text: '神作必看', classes: 'bg-amber-50 text-amber-800 border-amber-200/80' };
+      if (score >= 4.0) return { text: '值得一看', classes: 'bg-emerald-50 text-emerald-700 border-emerald-200/80' };
+      if (score >= 3.0) return { text: '中規中矩', classes: 'bg-sky-50 text-slateDeep border-sky-200/80' };
+      if (score >= 2.0) return { text: '略顯平淡', classes: 'bg-slate-100 text-slate-600 border-slate-200/80' };
+      return { text: '慢走不送', classes: 'bg-rose-50 text-terracotta border-rose-200/80' };
+    }
+
+    function renderStats() {
+      const count = appState.books.length;
+      document.getElementById('statCount').textContent = count;
+
+      if (count === 0) {
+        document.getElementById('statAvg').textContent = '0.00';
+        document.getElementById('statMax').textContent = '0.00';
+        return;
+      }
+
+      const totals = appState.books.map(b => calculateWeightedScore(b.scores));
+      const sum = totals.reduce((acc, v) => acc + v, 0);
+      const avg = sum / count;
+      const max = Math.max(...totals);
+
+      document.getElementById('statAvg').textContent = avg.toFixed(2);
+      document.getElementById('statMax').textContent = max.toFixed(2);
+    }
+
+    function renderTagFilterOptions() {
+      const container = document.getElementById('multiTagCheckboxesContainer');
+      if (!container) return;
+
+      const allAuthor = new Set(appState.authorTags);
+      const allPersonal = new Set(appState.personalTags);
+      const allWarning = new Set(appState.customTags);
+
+      appState.books.forEach(b => {
+        (b.authorTags || []).forEach(t => allAuthor.add(t));
+        (b.personalTags || []).forEach(t => allPersonal.add(t));
+        (b.tags || []).forEach(t => allWarning.add(t));
+      });
+
+      const renderGroup = (title, type, tagSet, activeStyle) => {
+        if (tagSet.size === 0) return '';
+        const pills = Array.from(tagSet).map(t => {
+          const key = `${type}:${t}`;
+          const isChecked = selectedFilterTags.has(key);
+          const btnClass = isChecked
+            ? activeStyle
+            : 'bg-paper/60 text-inkMuted border-borderWarm hover:border-slateDeep/50';
+          return `
+            <button type="button" onclick="toggleMultiFilterTag('${escapeAttr(key)}')" class="px-2.5 py-1 rounded-full border text-[11px] transition-all ${btnClass}">
+              ${isChecked ? '✓ ' : ''}${escapeHTML(t)}
+            </button>
+          `;
+        }).join('');
+
+        return `
+          <div>
+            <div class="text-[11px] font-semibold text-inkMuted mb-1.5">${title}</div>
+            <div class="flex flex-wrap gap-1.5">${pills}</div>
+          </div>
+        `;
+      };
+
+      const sections = [
+        renderGroup('作者標籤', 'author', allAuthor, 'bg-slateDeep text-white border-slateDeep font-medium'),
+        renderGroup('個人標籤', 'personal', allPersonal, 'bg-sky-700 text-white border-sky-700 font-medium'),
+        renderGroup('避雷標籤', 'warning', allWarning, 'bg-terracotta text-white border-terracotta font-medium')
+      ].filter(Boolean).join('');
+
+      container.innerHTML = sections || `<div class="text-xs text-inkMuted text-center py-4">目前尚無可篩選的標籤</div>`;
+      updateMultiTagFilterDisplay();
+    }
+
+    function toggleMultiTagDropdown(e) {
+      if (e) e.stopPropagation();
+      const panel = document.getElementById('multiTagDropdownPanel');
+      const arrow = document.getElementById('multiTagFilterArrow');
+      if (!panel) return;
+      const isHidden = panel.classList.contains('hidden');
+      if (isHidden) {
+        renderTagFilterOptions();
+        panel.classList.remove('hidden');
+        if (arrow) arrow.classList.add('rotate-180');
+      } else {
+        closeMultiTagDropdown();
+      }
+    }
+
+    function closeMultiTagDropdown() {
+      const panel = document.getElementById('multiTagDropdownPanel');
+      const arrow = document.getElementById('multiTagFilterArrow');
+      if (panel) panel.classList.add('hidden');
+      if (arrow) arrow.classList.remove('rotate-180');
+    }
+
+    function toggleMultiFilterTag(key) {
+      if (selectedFilterTags.has(key)) {
+        selectedFilterTags.delete(key);
+      } else {
+        selectedFilterTags.add(key);
+      }
+      renderTagFilterOptions();
+      updateResetFilterBtnVisibility();
+      renderBookList();
+    }
+
+    function clearMultiTagFilters() {
+      selectedFilterTags.clear();
+      renderTagFilterOptions();
+      updateResetFilterBtnVisibility();
+      renderBookList();
+    }
+
+    function updateMultiTagFilterDisplay() {
+      const labelEl = document.getElementById('multiTagFilterLabel');
+      const pillsRow = document.getElementById('activeFilterPillsRow');
+      if (!labelEl || !pillsRow) return;
+      const count = selectedFilterTags.size;
+
+      if (count === 0) {
+        labelEl.textContent = '🏷️ 標籤複選篩選';
+        pillsRow.classList.add('hidden');
+        pillsRow.innerHTML = '';
+        return;
+      }
+
+      labelEl.textContent = `🏷️ 已選 ${count} 個標籤`;
+      pillsRow.classList.remove('hidden');
+      pillsRow.innerHTML = `<span class="text-[11px] text-inkMuted mr-0.5">已選條件：</span>` +
+        Array.from(selectedFilterTags).map(key => {
+          const [type, name] = key.split(':');
+          let style = 'bg-slateDeep/10 text-slateDeep border-slateDeep/30';
+          let prefix = '作者';
+          if (type === 'personal') {
+            style = 'bg-sky-50 text-sky-800 border-sky-200';
+            prefix = '個人';
+          } else if (type === 'warning') {
+            style = 'bg-rose-50 text-terracotta border-rose-200';
+            prefix = '避雷';
+          }
+          return `
+            <button type="button" onclick="toggleMultiFilterTag('${escapeAttr(key)}')" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-medium ${style} hover:opacity-80">
+              <span>[${prefix}] ${escapeHTML(name)}</span>
+              <span class="text-xs leading-none">×</span>
+            </button>
+          `;
+        }).join('');
+    }
+
+    function updateResetFilterBtnVisibility() {
+      const hasSearch = Boolean(document.getElementById('searchInput').value.trim());
+      const hasTag = selectedFilterTags.size > 0;
+      const hasScore = document.getElementById('scoreFilterSelect').value !== 'all';
+      document.getElementById('resetFiltersBtn').classList.toggle('hidden', !(hasSearch || hasTag || hasScore));
+    }
+
+    function resetAllFilters() {
+      document.getElementById('searchInput').value = '';
+      document.getElementById('clearSearchBtn').classList.add('hidden');
+      selectedFilterTags.clear();
+      renderTagFilterOptions();
+      document.getElementById('scoreFilterSelect').value = 'all';
+      updateResetFilterBtnVisibility();
+      renderBookList();
+    }
+
+    function renderBookList() {
+      const container = document.getElementById('bookList');
+      const emptyState = document.getElementById('emptyState');
+      const query = document.getElementById('searchInput').value.trim().toLowerCase();
+      const sortMode = document.getElementById('sortSelect').value;
+      const scoreFilter = document.getElementById('scoreFilterSelect').value;
+
+      let filtered = appState.books.filter(book => {
+        const totalScore = calculateWeightedScore(book.scores);
+
+        if (scoreFilter !== 'all') {
+          if (scoreFilter === 'below_3') {
+            if (totalScore >= 3.0) return false;
+          } else {
+            const minScore = parseFloat(scoreFilter);
+            if (totalScore < minScore) return false;
+          }
+        }
+
+        if (selectedFilterTags.size > 0) {
+          for (const key of selectedFilterTags) {
+            const [type, tagName] = key.split(':');
+            if (type === 'author' && !(book.authorTags || []).includes(tagName)) return false;
+            if (type === 'personal' && !(book.personalTags || []).includes(tagName)) return false;
+            if (type === 'warning' && !(book.tags || []).includes(tagName)) return false;
+          }
+        }
+
+        if (!query) return true;
+        const inTitle = (book.title || '').toLowerCase().includes(query);
+        const inPlatform = (book.platform || '').toLowerCase().includes(query);
+        const inAuthor = (book.author || '').toLowerCase().includes(query);
+        const inProtagonists = (book.protagonists || '').toLowerCase().includes(query);
+        const inAudioDrama = (book.audioDrama || '').toLowerCase().includes(query);
+        const inWordCount = (book.wordCount || '').toLowerCase().includes(query);
+        const inAuthorTags = (book.authorTags || []).some(g => g.toLowerCase().includes(query));
+        const inPersonalTags = (book.personalTags || []).some(p => p.toLowerCase().includes(query));
+        const inTags = (book.tags || []).some(t => t.toLowerCase().includes(query));
+        const inSynopsis = (book.synopsis || '').toLowerCase().includes(query);
+        const inReview = (book.review || '').toLowerCase().includes(query);
+        const inSpoiler = (book.spoilerReview || '').toLowerCase().includes(query);
+        const inPrivateNote = !isReadonlyMode && (book.privateNote || '').toLowerCase().includes(query);
+        return inTitle || inPlatform || inAuthor || inProtagonists || inAudioDrama || inWordCount || inAuthorTags || inPersonalTags || inTags || inSynopsis || inReview || inSpoiler || inPrivateNote;
+      });
+
+      filtered.sort((a, b) => {
+        const scoreA = calculateWeightedScore(a.scores);
+        const scoreB = calculateWeightedScore(b.scores);
+        if (sortMode === 'score_desc') return scoreB - scoreA || (b.date || '').localeCompare(a.date || '');
+        if (sortMode === 'score_asc') return scoreA - scoreB || (b.date || '').localeCompare(a.date || '');
+        if (sortMode === 'date_desc') return (b.date || '').localeCompare(a.date || '');
+        if (sortMode === 'publish_desc') return (b.publishDate || '').localeCompare(a.publishDate || '');
+        return 0;
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+      container.innerHTML = filtered.map(book => {
+        const totalScore = calculateWeightedScore(book.scores);
+        const verdict = getVerdictBadge(totalScore);
+        const authorTags = book.authorTags || [];
+        const personalTags = book.personalTags || [];
+
+        const defaultMetaParts = [];
+        if (book.author) defaultMetaParts.push(escapeHTML(book.author));
+        if (book.platform) defaultMetaParts.push(escapeHTML(book.platform));
+        if (book.wordCount) defaultMetaParts.push(escapeHTML(book.wordCount));
+        const defaultMetaHtml = defaultMetaParts.length > 0
+          ? `<div class="text-xs text-inkMuted mt-1">${defaultMetaParts.join(' · ')}</div>`
+          : '';
+
+        const defaultAuthorTagsHtml = authorTags.length > 0
+          ? `<div class="flex flex-wrap items-center gap-1.5 mt-2">
+              ${authorTags.map(g => `<span class="text-[11px] font-medium bg-slateDeep/10 text-slateDeep border border-slateDeep/25 px-2.5 py-0.5 rounded-full">${escapeHTML(g)}</span>`).join('')}
+            </div>`
+          : '';
+
+        const personalTagsHtml = personalTags.length > 0
+          ? `<div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-[10px] text-inkMuted">個人標籤：</span>
+              ${personalTags.map(p => `<span class="text-[11px] font-medium bg-sky-50 text-sky-800 border border-sky-200/80 px-2.5 py-0.5 rounded-full">${escapeHTML(p)}</span>`).join('')}
+            </div>`
+          : '';
+
+        const subBadges = [];
+        if (book.protagonists) {
+          subBadges.push(`<span class="inline-flex items-center gap-1 bg-paperDark/70 text-ink text-[11px] px-2 py-0.5 rounded-md">👤 ${escapeHTML(book.protagonists)}</span>`);
+        }
+        if (book.publishDate) {
+          subBadges.push(`<span class="inline-flex items-center gap-1 bg-paper text-inkMuted text-[11px] px-2 py-0.5 rounded-md border border-borderWarm/70">發表 ${escapeHTML(book.publishDate)}</span>`);
+        }
+        if (book.date) {
+          subBadges.push(`<span class="inline-flex items-center gap-1 bg-paper text-inkMuted text-[11px] px-2 py-0.5 rounded-md border border-borderWarm/70">讀完 ${escapeHTML(book.date)}</span>`);
+        }
+        if (book.audioDrama && book.audioDrama !== '無') {
+          subBadges.push(`<span class="inline-flex items-center gap-1 bg-indigo-50/80 text-indigo-700 border border-indigo-200/70 text-[11px] px-2 py-0.5 rounded-md">🎧 ${escapeHTML(book.audioDrama)}</span>`);
+        } else if (book.audioDrama === '無') {
+          subBadges.push(`<span class="inline-flex items-center gap-1 bg-paper text-inkMuted text-[11px] px-2 py-0.5 rounded-md border border-borderWarm/70">🎧 廣播劇：無</span>`);
+        }
+        const safeUrl = sanitizeUrl(book.link);
+        if (safeUrl) {
+          subBadges.push(`<a href="${escapeAttr(safeUrl)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="inline-flex items-center gap-1 bg-slateDeep/10 text-slateDeep hover:bg-slateDeep hover:text-white text-[11px] font-medium px-2 py-0.5 rounded-md transition-colors">
+            <span>小說連結</span>
+            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+          </a>`);
+        }
+        const subMetaHtml = subBadges.length > 0
+          ? `<div class="flex flex-wrap items-center gap-1.5">${subBadges.join('')}</div>`
+          : '';
+
+        const dimPillsHtml = appState.dimensions.map(dim => {
+          const s = Number(book.scores[dim.key] || 0);
+          const formattedScore = Number.isInteger(s) ? s : s.toFixed(1);
+          return `<span class="inline-flex items-center bg-paper text-inkMuted text-[11px] px-2 py-0.5 rounded-md">
+            ${escapeHTML(dim.name)} <strong class="text-ink font-semibold ml-1 tabular-nums">${formattedScore}</strong>
+          </span>`;
+        }).join('');
+
+        const warnTagsHtml = (book.tags && book.tags.length > 0)
+          ? `<div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-[10px] text-inkMuted">避雷：</span>
+              ${book.tags.map(t => `<span class="text-[11px] bg-rose-50/90 text-terracotta border border-rose-200/80 px-2.5 py-0.5 rounded-full"># ${escapeHTML(t)}</span>`).join('')}
+            </div>`
+          : '';
+
+        const synopsisHtml = book.synopsis
+          ? `<details class="group bg-paper/60 border border-borderWarm/80 rounded-xl px-3 py-2">
+              <summary class="text-xs font-medium text-inkMuted hover:text-ink cursor-pointer select-none flex items-center justify-between list-none">
+                <span>📖 作品文案（點擊展開）</span>
+                <svg class="w-3.5 h-3.5 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+              </summary>
+              <div class="mt-2 pt-2 border-t border-borderWarm/60 text-xs text-ink/80 leading-relaxed whitespace-pre-line break-words">${escapeHTML(book.synopsis)}</div>
+            </details>`
+          : '';
+
+        const reviewHtml = book.review
+          ? `<div>
+              <div class="text-[11px] font-medium text-inkMuted mb-1">無雷心得</div>
+              <blockquote class="pl-3 border-l-2 border-slateDeep/50 text-[13px] text-ink/85 leading-relaxed whitespace-pre-line break-words">${escapeHTML(book.review)}</blockquote>
+            </div>`
+          : '';
+
+        const spoilerHtml = book.spoilerReview
+          ? `<details class="group bg-rose-50/50 border border-rose-200/80 rounded-xl px-3 py-2">
+              <summary class="text-xs font-medium text-terracotta cursor-pointer select-none flex items-center justify-between list-none">
+                <span class="flex items-center gap-1.5">
+                  <span>⚠️ 有雷心得（含劇透，點擊展開閱讀）</span>
+                </span>
+                <svg class="w-3.5 h-3.5 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+              </summary>
+              <div class="mt-2 pt-2 border-t border-rose-200/60 text-[13px] text-ink/90 leading-relaxed whitespace-pre-line break-words">${escapeHTML(book.spoilerReview)}</div>
+            </details>`
+          : '';
+
+        const privateNoteHtml = (!isReadonlyMode && book.privateNote)
+          ? `<div class="bg-slateDeep/[0.06] border border-slateDeep/25 rounded-xl px-3 py-2.5">
+              <div class="flex items-center justify-between text-[11px] font-semibold text-slateDeep mb-1">
+                <span>🔒 個人筆記（僅自己可見）</span>
+                <span class="text-[10px] font-normal text-inkMuted">不公開展示</span>
+              </div>
+              <div class="text-xs text-ink/85 leading-relaxed whitespace-pre-line break-words">${escapeHTML(book.privateNote)}</div>
+            </div>`
+          : '';
+
+        return `
+          <article class="bg-card rounded-2xl border border-borderWarm shadow-[0_1px_3px_rgba(43,52,59,0.03)] overflow-hidden transition-all">
+            <div onclick="toggleBookDetails('${book.id}')" class="p-4 sm:px-5 sm:py-4 cursor-pointer hover:bg-paper/40 transition-colors select-none">
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <h3 class="font-serif text-base sm:text-lg font-bold text-ink leading-snug break-words">${escapeHTML(book.title)}</h3>
+                    <span class="text-[11px] font-medium px-2 py-0.5 rounded-md border shrink-0 ${verdict.classes}">
+                      ${verdict.text}
+                    </span>
+                  </div>
+                  ${defaultMetaHtml}
+                </div>
+                <span class="font-serif text-xl sm:text-2xl font-bold text-terracotta tabular-nums leading-none shrink-0">${totalScore.toFixed(2)}</span>
+              </div>
+
+              ${defaultAuthorTagsHtml}
+
+              <div class="flex items-center justify-between gap-2 mt-2.5">
+                <div class="flex flex-wrap gap-1.5">
+                  ${dimPillsHtml}
+                </div>
+                <span class="inline-flex items-center gap-1 text-[11px] text-inkMuted shrink-0 ml-1">
+                  <span id="expand-text-${book.id}">展開</span>
+                  <svg id="expand-icon-${book.id}" class="w-3.5 h-3.5 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                </span>
+              </div>
+            </div>
+
+            <div id="details-${book.id}" class="hidden px-4 sm:px-5 pb-4 pt-3 border-t border-borderWarm/70 bg-paper/30 space-y-3">
+              ${personalTagsHtml}
+              ${subMetaHtml}
+              ${warnTagsHtml}
+              ${synopsisHtml}
+              ${reviewHtml}
+              ${spoilerHtml}
+              ${privateNoteHtml}
+
+              <div class="flex items-center justify-between gap-2 pt-2 border-t border-borderWarm/60">
+                <button type="button" onclick="openShareCardModal('${book.id}')" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slateDeep/10 text-slateDeep hover:bg-slateDeep hover:text-white text-xs font-medium active:scale-95 transition-all">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                  <span>分享圖片</span>
+                </button>
+
+                <div class="edit-only flex items-center gap-2">
+                  <button type="button" onclick="openBookModal('${book.id}')" class="px-3.5 py-1.5 rounded-lg border border-borderWarm bg-card text-xs font-medium text-ink hover:bg-paperDark/60 active:scale-95 transition-all">
+                    改分
+                  </button>
+                  <button type="button" onclick="promptDeleteBook('${book.id}')" class="px-3.5 py-1.5 rounded-lg border border-borderWarm bg-card text-xs font-medium text-inkMuted hover:text-terracotta hover:border-rose-200 active:scale-95 transition-all">
+                    刪除
+                  </button>
+                </div>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function toggleBookDetails(bookId) {
+      const panel = document.getElementById(`details-${bookId}`);
+      const icon = document.getElementById(`expand-icon-${bookId}`);
+      const label = document.getElementById(`expand-text-${bookId}`);
+      if (!panel) return;
+
+      const isHidden = panel.classList.contains('hidden');
+      if (isHidden) {
+        panel.classList.remove('hidden');
+        if (icon) icon.classList.add('rotate-180');
+        if (label) label.textContent = '收起';
+      } else {
+        panel.classList.add('hidden');
+        if (icon) icon.classList.remove('rotate-180');
+        if (label) label.textContent = '展開';
+      }
+    }
+
+    function openWeightModal() {
+      if (isReadonlyMode) return;
+      const list = document.getElementById('weightInputsList');
+      list.innerHTML = appState.dimensions.map(dim => `
+        <div class="flex items-center justify-between gap-4">
+          <div>
+            <div class="text-sm font-bold text-ink">${escapeHTML(dim.name)}</div>
+            <div class="text-xs text-inkMuted mt-0.5">${escapeHTML(dim.desc)}</div>
+          </div>
+          <input 
+            type="number" 
+            min="0" 
+            max="100" 
+            data-weight-key="${dim.key}" 
+            value="${dim.weight}" 
+            oninput="validateWeightSum()"
+            class="weight-input w-20 text-center border border-borderWarm rounded-lg py-2 text-base font-medium text-ink focus:outline-none focus:border-slateDeep tabular-nums"
+          />
+        </div>
+      `).join('');
+
+      validateWeightSum();
+      document.getElementById('weightModal').classList.remove('hidden');
+    }
+
+    function closeWeightModal() {
+      document.getElementById('weightModal').classList.add('hidden');
+    }
+
+    function validateWeightSum() {
+      const inputs = document.querySelectorAll('.weight-input');
+      let sum = 0;
+      inputs.forEach(inp => { sum += Number(inp.value) || 0; });
+
+      const indicator = document.getElementById('weightSumIndicator');
+      const saveBtn = document.getElementById('saveWeightBtn');
+
+      if (sum === 100) {
+        indicator.className = 'text-sm font-medium mb-4 flex items-center gap-1.5 text-emerald-700';
+        indicator.innerHTML = `<span>合計 100 ✓</span>`;
+        saveBtn.disabled = false;
+      } else {
+        const diff = 100 - sum;
+        const hint = diff > 0 ? `還差 ${diff}` : `超出 ${Math.abs(diff)}`;
+        indicator.className = 'text-sm font-medium mb-4 flex items-center gap-1.5 text-terracotta';
+        indicator.innerHTML = `<span>目前合計 ${sum}（${hint}，需為 100）</span>`;
+        saveBtn.disabled = true;
+      }
+    }
+
+    function saveWeights() {
+      if (isReadonlyMode) return;
+      const inputs = document.querySelectorAll('.weight-input');
+      let sum = 0;
+      const newMap = {};
+      inputs.forEach(inp => {
+        const val = Math.max(0, Math.round(Number(inp.value) || 0));
+        newMap[inp.dataset.weightKey] = val;
+        sum += val;
+      });
+
+      if (sum !== 100) return;
+
+      appState.dimensions.forEach(dim => {
+        dim.weight = newMap[dim.key];
+      });
+
+      saveState();
+      closeWeightModal();
+      renderStats();
+      renderBookList();
+      showToast('權重已更新並重新計算所有書評總分');
+    }
+
+    function openBookModal(bookId = null) {
+      if (isReadonlyMode) return;
+      const isEdit = Boolean(bookId);
+      document.getElementById('bookModalTitle').textContent = isEdit ? '修改書評' : '評一本新書';
+      document.getElementById('editBookId').value = isEdit ? bookId : '';
+
+      if (isEdit) {
+        const book = appState.books.find(b => b.id === bookId);
+        if (!book) return;
+        document.getElementById('inputTitle').value = book.title || '';
+        document.getElementById('inputPlatform').value = book.platform || '晉江';
+        document.getElementById('inputAuthor').value = book.author || '';
+        document.getElementById('inputProtagonists').value = book.protagonists || '';
+        document.getElementById('inputPublishDate').value = book.publishDate || '';
+        document.getElementById('inputDate').value = book.date || getTodayDateStr();
+        document.getElementById('inputWordCount').value = book.wordCount || '';
+        document.getElementById('inputAudioDrama').value = book.audioDrama || '無';
+        document.getElementById('inputLink').value = book.link || '';
+        document.getElementById('inputSynopsis').value = book.synopsis || '';
+        document.getElementById('inputReview').value = book.review || '';
+        document.getElementById('inputSpoilerReview').value = book.spoilerReview || '';
+        document.getElementById('inputPrivateNote').value = book.privateNote || '';
+        currentFormScores = { ...book.scores };
+        currentFormAuthorTags = new Set(book.authorTags || []);
+        currentFormPersonalTags = new Set(book.personalTags || []);
+        currentFormWarningTags = new Set(book.tags || []);
+      } else {
+        document.getElementById('inputTitle').value = '';
+        document.getElementById('inputPlatform').value = '晉江';
+        document.getElementById('inputAuthor').value = '';
+        document.getElementById('inputProtagonists').value = '';
+        document.getElementById('inputPublishDate').value = '';
+        document.getElementById('inputDate').value = getTodayDateStr();
+        document.getElementById('inputWordCount').value = '';
+        document.getElementById('inputAudioDrama').value = '無';
+        document.getElementById('inputLink').value = '';
+        document.getElementById('inputSynopsis').value = '';
+        document.getElementById('inputReview').value = '';
+        document.getElementById('inputSpoilerReview').value = '';
+        document.getElementById('inputPrivateNote').value = '';
+        currentFormScores = { plot: 0, character: 0, writing: 0, atmosphere: 0, setting: 0 };
+        currentFormAuthorTags = new Set();
+        currentFormPersonalTags = new Set();
+        currentFormWarningTags = new Set();
+      }
+
+      document.getElementById('customGenreInput').value = '';
+      document.getElementById('customPersonalTagInput').value = '';
+      document.getElementById('customTagInput').value = '';
+
+      renderAuthorTagsPool();
+      renderPersonalTagsPool();
+      renderSliders();
+      renderTagsPool();
+      updateLiveTotalScore();
+
+      document.getElementById('bookModal').classList.remove('hidden');
+    }
+
+    function closeBookModal() {
+      document.getElementById('bookModal').classList.add('hidden');
+    }
+
+    function renderAuthorTagsPool() {
+      const pool = document.getElementById('genresPool');
+      const allAuthorTags = Array.from(new Set([...appState.authorTags, ...currentFormAuthorTags]));
+
+      if (allAuthorTags.length === 0) {
+        pool.innerHTML = `<span class="text-xs text-inkMuted py-1">目前尚無作者標籤，請在下方新增</span>`;
+        return;
+      }
+
+      pool.innerHTML = allAuthorTags.map(tag => {
+        const isSelected = currentFormAuthorTags.has(tag);
+        const btnClass = isSelected
+          ? 'bg-slateDeep text-white border-slateDeep font-medium shadow-xs'
+          : 'bg-card text-inkMuted border-borderWarm hover:border-slateDeep/40';
+        return `
+          <button 
+            type="button" 
+            onclick="toggleAuthorTag('${escapeAttr(tag)}')" 
+            class="px-3 py-1.5 rounded-full border text-xs transition-all ${btnClass}"
+          >
+            ${escapeHTML(tag)}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function toggleAuthorTag(tag) {
+      if (currentFormAuthorTags.has(tag)) {
+        currentFormAuthorTags.delete(tag);
+      } else {
+        currentFormAuthorTags.add(tag);
+      }
+      renderAuthorTagsPool();
+    }
+
+    function addCustomGenreFromModal() {
+      const input = document.getElementById('customGenreInput');
+      const raw = input.value.trim();
+      if (!raw) return;
+
+      const items = raw.split(/[,，、]+/).map(s => s.trim()).filter(Boolean);
+      items.forEach(val => {
+        if (!appState.authorTags.includes(val)) {
+          appState.authorTags.push(val);
+        }
+        currentFormAuthorTags.add(val);
+      });
+
+      input.value = '';
+      saveState();
+      renderAuthorTagsPool();
+      renderTagFilterOptions();
+    }
+
+    function renderPersonalTagsPool() {
+      const pool = document.getElementById('personalTagsPool');
+      const allPersonalTags = Array.from(new Set([...appState.personalTags, ...currentFormPersonalTags]));
+
+      if (allPersonalTags.length === 0) {
+        pool.innerHTML = `<span class="text-xs text-inkMuted py-1">目前尚無個人標籤，請在下方新增</span>`;
+        return;
+      }
+
+      pool.innerHTML = allPersonalTags.map(tag => {
+        const isSelected = currentFormPersonalTags.has(tag);
+        const btnClass = isSelected
+          ? 'bg-sky-700 text-white border-sky-700 font-medium shadow-xs'
+          : 'bg-card text-inkMuted border-borderWarm hover:border-sky-700/40';
+        return `
+          <button 
+            type="button" 
+            onclick="togglePersonalTag('${escapeAttr(tag)}')" 
+            class="px-3 py-1.5 rounded-full border text-xs transition-all ${btnClass}"
+          >
+            ${escapeHTML(tag)}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function togglePersonalTag(tag) {
+      if (currentFormPersonalTags.has(tag)) {
+        currentFormPersonalTags.delete(tag);
+      } else {
+        currentFormPersonalTags.add(tag);
+      }
+      renderPersonalTagsPool();
+    }
+
+    function addCustomPersonalTagFromModal() {
+      const input = document.getElementById('customPersonalTagInput');
+      const raw = input.value.trim();
+      if (!raw) return;
+
+      const items = raw.split(/[,，、]+/).map(s => s.trim()).filter(Boolean);
+      items.forEach(val => {
+        if (!appState.personalTags.includes(val)) {
+          appState.personalTags.push(val);
+        }
+        currentFormPersonalTags.add(val);
+      });
+
+      input.value = '';
+      saveState();
+      renderPersonalTagsPool();
+      renderTagFilterOptions();
+    }
+
+    function renderSliders() {
+      const container = document.getElementById('slidersContainer');
+      container.innerHTML = appState.dimensions.map(dim => {
+        const val = Number(currentFormScores[dim.key]) || 0;
+        return `
+          <div class="space-y-2">
+            <div class="flex items-baseline justify-between">
+              <div>
+                <span class="text-sm font-bold text-ink">${escapeHTML(dim.name)}</span>
+                <span class="text-[11px] text-inkMuted ml-1.5">${dim.weight}% · ${escapeHTML(dim.desc)}</span>
+              </div>
+              <span id="val-${dim.key}" class="font-serif text-base font-bold text-slateDeep tabular-nums">${val.toFixed(1)}</span>
+            </div>
+
+            <input 
+              type="range" 
+              min="0" 
+              max="5" 
+              step="0.1" 
+              value="${val}" 
+              id="slider-${dim.key}"
+              oninput="handleSliderChange('${dim.key}', this.value)"
+              class="novel-slider"
+            />
+
+            <div class="grid grid-cols-3 gap-2 pt-0.5">
+              <button type="button" onclick="setQuickScore('${dim.key}', 3.0)" class="py-1.5 rounded-lg border border-borderWarm bg-card text-xs text-inkMuted hover:bg-paperDark/50 hover:text-ink active:scale-95 transition-all">
+                3 合格
+              </button>
+              <button type="button" onclick="setQuickScore('${dim.key}', 4.0)" class="py-1.5 rounded-lg border border-borderWarm bg-card text-xs text-inkMuted hover:bg-paperDark/50 hover:text-ink active:scale-95 transition-all">
+                4 好看
+              </button>
+              <button type="button" onclick="setQuickScore('${dim.key}', 5.0)" class="py-1.5 rounded-lg border border-borderWarm bg-card text-xs text-inkMuted hover:bg-paperDark/50 hover:text-ink active:scale-95 transition-all">
+                5 很好
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function handleSliderChange(key, value) {
+      const num = Math.round(parseFloat(value) * 10) / 10;
+      currentFormScores[key] = num;
+      document.getElementById(`val-${key}`).textContent = num.toFixed(1);
+      updateLiveTotalScore();
+    }
+
+    function setQuickScore(key, value) {
+      currentFormScores[key] = value;
+      const slider = document.getElementById(`slider-${key}`);
+      if (slider) slider.value = value;
+      document.getElementById(`val-${key}`).textContent = value.toFixed(1);
+      updateLiveTotalScore();
+    }
+
+    function updateLiveTotalScore() {
+      const total = calculateWeightedScore(currentFormScores);
+      document.getElementById('liveTotalScore').textContent = total.toFixed(2);
+    }
+
+    function renderTagsPool() {
+      const pool = document.getElementById('tagsPool');
+      const allTags = Array.from(new Set([...appState.customTags, ...currentFormWarningTags]));
+
+      if (allTags.length === 0) {
+        pool.innerHTML = `<span class="text-xs text-inkMuted py-1">目前尚無避雷標籤，請在下方新增</span>`;
+        return;
+      }
+
+      pool.innerHTML = allTags.map(tag => {
+        const isSelected = currentFormWarningTags.has(tag);
+        const btnClass = isSelected
+          ? 'bg-terracotta text-white border-terracotta font-medium shadow-xs'
+          : 'bg-card text-inkMuted border-borderWarm hover:border-terracotta/40';
+        return `
+          <button 
+            type="button" 
+            onclick="toggleTag('${escapeAttr(tag)}')" 
+            class="px-3 py-1.5 rounded-full border text-xs transition-all ${btnClass}"
+          >
+            ${escapeHTML(tag)}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function toggleTag(tag) {
+      if (currentFormWarningTags.has(tag)) {
+        currentFormWarningTags.delete(tag);
+      } else {
+        currentFormWarningTags.add(tag);
+      }
+      renderTagsPool();
+    }
+
+    function addCustomTag() {
+      const input = document.getElementById('customTagInput');
+      const raw = input.value.trim();
+      if (!raw) return;
+
+      const items = raw.split(/[,，、]+/).map(s => s.trim()).filter(Boolean);
+      items.forEach(val => {
+        if (!appState.customTags.includes(val)) {
+          appState.customTags.push(val);
+        }
+        currentFormWarningTags.add(val);
+      });
+
+      input.value = '';
+      saveState();
+      renderTagsPool();
+      renderTagFilterOptions();
+    }
+
+    function saveBook() {
+      if (isReadonlyMode) return;
+      const title = document.getElementById('inputTitle').value.trim();
+      if (!title) {
+        showToast('請輸入書名', 'error');
+        document.getElementById('inputTitle').focus();
+        return;
+      }
+
+      const editId = document.getElementById('editBookId').value;
+      const bookPayload = {
+        id: editId || 'book-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        title,
+        platform: document.getElementById('inputPlatform').value || '晉江',
+        author: document.getElementById('inputAuthor').value.trim(),
+        protagonists: document.getElementById('inputProtagonists').value.trim(),
+        publishDate: document.getElementById('inputPublishDate').value || '',
+        date: document.getElementById('inputDate').value || getTodayDateStr(),
+        wordCount: document.getElementById('inputWordCount').value.trim(),
+        audioDrama: document.getElementById('inputAudioDrama').value || '無',
+        link: document.getElementById('inputLink').value.trim(),
+        synopsis: document.getElementById('inputSynopsis').value.trim(),
+        authorTags: Array.from(currentFormAuthorTags),
+        personalTags: Array.from(currentFormPersonalTags),
+        scores: { ...currentFormScores },
+        tags: Array.from(currentFormWarningTags),
+        review: document.getElementById('inputReview').value.trim(),
+        spoilerReview: document.getElementById('inputSpoilerReview').value.trim(),
+        privateNote: document.getElementById('inputPrivateNote').value.trim(),
+        updatedAt: Date.now()
+      };
+
+      if (editId) {
+        const idx = appState.books.findIndex(b => b.id === editId);
+        if (idx !== -1) appState.books[idx] = bookPayload;
+        showToast(`已更新《${title}》的評分與心得`);
+      } else {
+        appState.books.unshift(bookPayload);
+        showToast(`已保存《${title}》的書評`);
+      }
+
+      saveState();
+      closeBookModal();
+      refreshAllViews();
+    }
+
+    function promptDeleteBook(bookId) {
+      if (isReadonlyMode) return;
+      const book = appState.books.find(b => b.id === bookId);
+      if (!book) return;
+      pendingDeleteId = bookId;
+      document.getElementById('deleteBookNameDisplay').textContent = `確定要移除《${book.title}》嗎？刪除後將無法恢復。`;
+      document.getElementById('confirmDeleteModal').classList.remove('hidden');
+    }
+
+    function closeConfirmDelete() {
+      pendingDeleteId = null;
+      document.getElementById('confirmDeleteModal').classList.add('hidden');
+    }
+
+    function confirmDeleteBook() {
+      if (isReadonlyMode || !pendingDeleteId) return;
+      appState.books = appState.books.filter(b => b.id !== pendingDeleteId);
+      saveState();
+      closeConfirmDelete();
+      refreshAllViews();
+      showToast('已刪除該書評紀錄');
+    }
+
+    function openTagManagerModal(tab = 'author') {
+      if (isReadonlyMode) return;
+      currentTagManagerTab = tab;
+      document.getElementById('tagManagerNewInput').value = '';
+      switchTagManagerTab(tab);
+      document.getElementById('tagManagerModal').classList.remove('hidden');
+    }
+
+    function closeTagManagerModal() {
+      document.getElementById('tagManagerModal').classList.add('hidden');
+    }
+
+    function switchTagManagerTab(tab) {
+      currentTagManagerTab = tab;
+      const tabs = {
+        author: document.getElementById('tabAuthorTags'),
+        personal: document.getElementById('tabPersonalTags'),
+        warning: document.getElementById('tabWarningTags')
+      };
+
+      Object.entries(tabs).forEach(([key, el]) => {
+        if (key === tab) {
+          el.className = 'py-2 rounded-lg text-xs sm:text-sm font-medium bg-card text-ink shadow-xs transition-all';
+        } else {
+          el.className = 'py-2 rounded-lg text-xs sm:text-sm font-medium text-inkMuted hover:text-ink transition-all';
+        }
+      });
+
+      const inputLabel = document.getElementById('tagManagerInputLabel');
+      const newInput = document.getElementById('tagManagerNewInput');
+
+      if (tab === 'author') {
+        inputLabel.textContent = '新增作者標籤（支援中英文逗號批量添加）';
+        newInput.placeholder = '如：破鏡重圓, 強強, 救贖';
+      } else if (tab === 'personal') {
+        inputLabel.textContent = '新增個人標籤（支援中英文逗號批量添加）';
+        newInput.placeholder = '如：熬夜必看, 二刷預定, 睡前讀物';
+      } else {
+        inputLabel.textContent = '新增避雷標籤（支援中英文逗號批量添加）';
+        newInput.placeholder = '如：台詞油膩, 聖母, 雙潔黨慎入';
+      }
+
+      renderTagManagerList();
+    }
+
+    function renderTagManagerList() {
+      const container = document.getElementById('tagManagerListContainer');
+      const titleEl = document.getElementById('tagManagerListTitle');
+
+      let targetList = appState.authorTags;
+      let categoryName = '作者標籤';
+      let badgeStyle = 'bg-slateDeep/10 text-slateDeep border-slateDeep/25';
+
+      if (currentTagManagerTab === 'personal') {
+        targetList = appState.personalTags;
+        categoryName = '個人標籤';
+        badgeStyle = 'bg-sky-50 text-sky-800 border-sky-200/80';
+      } else if (currentTagManagerTab === 'warning') {
+        targetList = appState.customTags;
+        categoryName = '避雷標籤';
+        badgeStyle = 'bg-rose-50/90 text-terracotta border-rose-200/80';
+      }
+
+      titleEl.textContent = `目前共有 ${targetList.length} 個${categoryName}`;
+
+      if (targetList.length === 0) {
+        container.innerHTML = `<div class="text-center py-8 text-xs text-inkMuted border border-dashed border-borderWarm rounded-xl">目前尚無${categoryName}，請在上方輸入新增</div>`;
+        return;
+      }
+
+      container.innerHTML = targetList.map(tag => {
+        const usageCount = appState.books.filter(b => {
+          if (currentTagManagerTab === 'author') return (b.authorTags || []).includes(tag);
+          if (currentTagManagerTab === 'personal') return (b.personalTags || []).includes(tag);
+          return (b.tags || []).includes(tag);
+        }).length;
+
+        return `
+          <div class="flex items-center justify-between bg-paper/70 border border-borderWarm rounded-xl px-3.5 py-2.5">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="text-xs font-medium px-2.5 py-0.5 rounded-full border truncate ${badgeStyle}">${escapeHTML(tag)}</span>
+              <span class="text-[11px] text-inkMuted shrink-0">已被 ${usageCount} 本書引用</span>
+            </div>
+            <button 
+              type="button" 
+              onclick="deleteTagFromManager('${escapeAttr(tag)}')" 
+              class="px-2.5 py-1 rounded-lg border border-borderWarm bg-card text-xs text-inkMuted hover:text-terracotta hover:border-rose-200 transition-colors shrink-0 ml-2"
+            >
+              刪除
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function addTagFromManager() {
+      const input = document.getElementById('tagManagerNewInput');
+      const raw = input.value.trim();
+      if (!raw) return;
+
+      const items = raw.split(/[,，、]+/).map(s => s.trim()).filter(Boolean);
+      if (items.length === 0) return;
+
+      let targetList = appState.authorTags;
+      if (currentTagManagerTab === 'personal') targetList = appState.personalTags;
+      if (currentTagManagerTab === 'warning') targetList = appState.customTags;
+
+      let addedCount = 0;
+      items.forEach(item => {
+        if (!targetList.includes(item)) {
+          targetList.push(item);
+          addedCount++;
+        }
+      });
+
+      input.value = '';
+      if (addedCount > 0) {
+        saveState();
+        renderTagManagerList();
+        renderTagFilterOptions();
+        showToast(`已成功新增 ${addedCount} 個標籤`);
+      } else {
+        showToast('輸入的標籤已存在於清單中', 'error');
+      }
+    }
+
+    function deleteTagFromManager(tag) {
+      if (currentTagManagerTab === 'author') {
+        appState.authorTags = appState.authorTags.filter(t => t !== tag);
+      } else if (currentTagManagerTab === 'personal') {
+        appState.personalTags = appState.personalTags.filter(t => t !== tag);
+      } else {
+        appState.customTags = appState.customTags.filter(t => t !== tag);
+      }
+      saveState();
+      renderTagManagerList();
+      renderTagFilterOptions();
+      showToast(`已刪除標籤「${tag}」`);
+    }
+
+    function resetDefaultTagsInManager() {
+      if (currentTagManagerTab === 'author') {
+        appState.authorTags = Array.from(new Set([...appState.authorTags, ...DEFAULT_AUTHOR_TAGS]));
+        showToast('已恢復預設作者標籤');
+      } else if (currentTagManagerTab === 'personal') {
+        appState.personalTags = Array.from(new Set([...appState.personalTags, ...DEFAULT_PERSONAL_TAGS]));
+        showToast('已恢復預設個人標籤');
+      } else {
+        appState.customTags = Array.from(new Set([...appState.customTags, ...DEFAULT_WARNING_TAGS]));
+        showToast('已恢復預設避雷標籤');
+      }
+      saveState();
+      renderTagManagerList();
+      renderTagFilterOptions();
+    }
+
+    function renderSidebarToRead() {
+      const container = document.getElementById('sidebarToReadList');
+      const totalBadge = document.getElementById('toReadTotalBadge');
+      const total = appState.toReadList.length;
+      totalBadge.textContent = total;
+
+      if (total === 0) {
+        container.innerHTML = `<div class="py-5 text-center text-xs text-inkMuted border border-dashed border-borderWarm rounded-xl">待讀清單目前空空如也</div>`;
+        return;
+      }
+
+      const topFive = appState.toReadList.slice(0, 5);
+      container.innerHTML = topFive.map((item, idx) => {
+        const rankStyle = idx === 0
+          ? 'bg-terracotta text-white font-bold'
+          : (idx <= 2 ? 'bg-slateDeep text-white font-semibold' : 'bg-paperDark text-inkMuted font-semibold');
+
+        return `
+          <div class="flex items-center justify-between gap-2 bg-paper/65 hover:bg-paper border border-borderWarm/70 rounded-xl px-2.5 py-2 transition-colors">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-5 h-5 rounded-md text-[11px] flex items-center justify-center shrink-0 tabular-nums ${rankStyle}">${idx + 1}</span>
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-ink truncate">${escapeHTML(item.title)}</div>
+                <div class="text-[11px] text-inkMuted truncate">${escapeHTML(item.author || '未知作者')}${item.note ? ' · ' + escapeHTML(item.note) : ''}</div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openToReadModal(focusInput = false) {
+      renderFullToReadList();
+      document.getElementById('toReadModal').classList.remove('hidden');
+      if (focusInput && !isReadonlyMode) {
+        setTimeout(() => document.getElementById('toReadTitleInput').focus(), 80);
+      }
+    }
+
+    function closeToReadModal() {
+      document.getElementById('toReadModal').classList.add('hidden');
+    }
+
+    function renderFullToReadList() {
+      const container = document.getElementById('fullToReadList');
+      const total = appState.toReadList.length;
+
+      if (total === 0) {
+        container.innerHTML = `<div class="py-8 text-center text-xs text-inkMuted border border-dashed border-borderWarm rounded-xl">尚無待讀書目，請在上方輸入書名新增</div>`;
+        return;
+      }
+
+      container.innerHTML = appState.toReadList.map((item, idx) => {
+        const isTop5 = idx < 5;
+        const rankBadgeHtml = !isReadonlyMode
+          ? `<input 
+              type="number" 
+              min="1" 
+              max="${total}" 
+              value="${idx + 1}" 
+              onchange="changeToReadOrderByNumber(${idx}, this.value)"
+              onkeydown="if(event.key==='Enter'){this.blur();}"
+              title="輸入數字 1~${total} 調整順序"
+              class="w-9 h-7 rounded-lg border text-xs font-bold text-center tabular-nums focus:outline-none focus:border-slateDeep ${isTop5 ? 'bg-slateDeep text-white border-slateDeep' : 'bg-paperDark text-ink border-borderWarm'}"
+            />`
+          : `<span class="w-7 h-7 rounded-lg text-xs font-bold flex items-center justify-center shrink-0 tabular-nums ${isTop5 ? 'bg-slateDeep text-white' : 'bg-paperDark text-inkMuted'}">${idx + 1}</span>`;
+
+        const actionsHtml = !isReadonlyMode ? `
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="convertToReadToReview('${item.id}')" title="讀完了，轉去評分" class="px-2.5 py-1 rounded-lg bg-slateDeep/10 text-slateDeep hover:bg-slateDeep hover:text-white text-[11px] font-medium transition-colors">
+              去評分
+            </button>
+            <button type="button" onclick="deleteToReadItem('${item.id}')" title="刪除" class="p-1.5 rounded-lg border border-borderWarm bg-card text-inkMuted hover:text-terracotta">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+          </div>
+        ` : '';
+
+        return `
+          <div class="flex items-center justify-between gap-2 p-3 rounded-xl border ${isTop5 ? 'border-slateDeep/30 bg-paper/70' : 'border-borderWarm bg-card'}">
+            <div class="flex items-center gap-2.5 min-w-0">
+              ${rankBadgeHtml}
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-sm font-bold text-ink truncate">${escapeHTML(item.title)}</span>
+                  ${isTop5 ? '<span class="text-[10px] bg-slateDeep/15 text-slateDeep px-1.5 py-0.2 rounded shrink-0 font-medium">首頁展示</span>' : ''}
+                </div>
+                <div class="text-xs text-inkMuted truncate mt-0.5">${escapeHTML(item.author || '未知作者')}${item.note ? ' · ' + escapeHTML(item.note) : ''}</div>
+              </div>
+            </div>
+            ${actionsHtml}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function addToReadItem() {
+      if (isReadonlyMode) return;
+      const titleInput = document.getElementById('toReadTitleInput');
+      const authorInput = document.getElementById('toReadAuthorInput');
+      const orderInput = document.getElementById('toReadOrderInput');
+      const noteInput = document.getElementById('toReadNoteInput');
+
+      const title = titleInput.value.trim();
+      if (!title) {
+        showToast('請輸入待讀書名', 'error');
+        titleInput.focus();
+        return;
+      }
+
+      const newItem = {
+        id: 'tr-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+        title,
+        author: authorInput.value.trim(),
+        note: noteInput.value.trim(),
+        addedAt: Date.now()
+      };
+
+      const rawOrder = parseInt(orderInput.value, 10);
+      if (!isNaN(rawOrder) && rawOrder >= 1) {
+        const insertIdx = Math.min(rawOrder - 1, appState.toReadList.length);
+        appState.toReadList.splice(insertIdx, 0, newItem);
+      } else {
+        appState.toReadList.push(newItem);
+      }
+
+      titleInput.value = '';
+      authorInput.value = '';
+      orderInput.value = '';
+      noteInput.value = '';
+      saveState();
+      renderSidebarToRead();
+      renderFullToReadList();
+      showToast(`已將《${title}》加入待讀清單`);
+    }
+
+    function changeToReadOrderByNumber(fromIndex, newOrderValue) {
+      if (isReadonlyMode) return;
+      const total = appState.toReadList.length;
+      const parsed = parseInt(newOrderValue, 10);
+      if (isNaN(parsed)) {
+        renderFullToReadList();
+        return;
+      }
+      const clampedOrder = Math.max(1, Math.min(total, parsed));
+      const targetIndex = clampedOrder - 1;
+      if (targetIndex === fromIndex) {
+        renderFullToReadList();
+        return;
+      }
+
+      const [moved] = appState.toReadList.splice(fromIndex, 1);
+      appState.toReadList.splice(targetIndex, 0, moved);
+      saveState();
+      renderSidebarToRead();
+      renderFullToReadList();
+      showToast(`已將《${moved.title}》調整至第 ${clampedOrder} 位`);
+    }
+
+    function deleteToReadItem(id) {
+      if (isReadonlyMode) return;
+      appState.toReadList = appState.toReadList.filter(i => i.id !== id);
+      saveState();
+      renderSidebarToRead();
+      renderFullToReadList();
+      showToast('已從待讀清單移除');
+    }
+
+    function sortToReadList(mode) {
+      if (isReadonlyMode) return;
+      if (mode === 'newest') {
+        appState.toReadList.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+      } else if (mode === 'title') {
+        appState.toReadList.sort((a, b) => (a.title || '').localeCompare(b.title || '', 'zh-Hant'));
+      }
+      saveState();
+      renderSidebarToRead();
+      renderFullToReadList();
+      showToast('已重新排序待讀清單');
+    }
+
+    function convertToReadToReview(id) {
+      if (isReadonlyMode) return;
+      const item = appState.toReadList.find(i => i.id === id);
+      if (!item) return;
+
+      appState.toReadList = appState.toReadList.filter(i => i.id !== id);
+      saveState();
+      renderSidebarToRead();
+      closeToReadModal();
+
+      openBookModal();
+      document.getElementById('inputTitle').value = item.title || '';
+      document.getElementById('inputAuthor').value = item.author || '';
+      showToast(`已帶入《${item.title}》，請填寫評分！`);
+    }
+
+    function openShareCardModal(bookId) {
+      const book = appState.books.find(b => b.id === bookId);
+      if (!book) return;
+
+      const totalScore = calculateWeightedScore(book.scores);
+      const verdict = getVerdictBadge(totalScore);
+
+      document.getElementById('scTitle').textContent = book.title || '';
+      document.getElementById('scDate').textContent = book.date ? `讀完：${book.date}` : '';
+
+      const metaParts = [];
+      if (book.author) metaParts.push(book.author);
+      if (book.platform) metaParts.push(book.platform);
+      if (book.protagonists) metaParts.push(`主角：${book.protagonists}`);
+      if (book.wordCount) metaParts.push(book.wordCount);
+      document.getElementById('scMeta').textContent = metaParts.join(' · ') || '私人閱讀紀錄';
+
+      document.getElementById('scScore').textContent = totalScore.toFixed(2);
+      const verdictEl = document.getElementById('scVerdict');
+      verdictEl.textContent = verdict.text;
+      verdictEl.className = `inline-block mt-1.5 text-[10px] font-medium px-2 py-0.5 rounded border ${verdict.classes}`;
+
+      const tagsRow = document.getElementById('scTagsRow');
+      const authorHtml = (book.authorTags || []).map(g => `<span class="text-[10px] font-medium bg-slateDeep/10 text-slateDeep border border-slateDeep/25 px-2 py-0.5 rounded-full">${escapeHTML(g)}</span>`).join('');
+      const personalHtml = (book.personalTags || []).map(p => `<span class="text-[10px] font-medium bg-sky-50 text-sky-800 border border-sky-200/80 px-2 py-0.5 rounded-full">${escapeHTML(p)}</span>`).join('');
+      tagsRow.innerHTML = authorHtml + personalHtml;
+      tagsRow.classList.toggle('hidden', !authorHtml && !personalHtml);
+
+      const dimBox = document.getElementById('scDimensionsBox');
+      dimBox.innerHTML = appState.dimensions.map(dim => {
+        const s = Number(book.scores[dim.key] || 0);
+        const pct = Math.min(100, Math.max(0, (s / 5) * 100));
+        return `
+          <div class="flex items-center gap-2 text-[11px]">
+            <span class="w-10 text-inkMuted shrink-0">${escapeHTML(dim.name)}</span>
+            <div class="flex-1 h-1.5 bg-paperDark rounded-full overflow-hidden">
+              <div class="h-full bg-slateDeep rounded-full" style="width: ${pct}%"></div>
+            </div>
+            <span class="w-7 text-right font-semibold text-ink tabular-nums">${s.toFixed(1)}</span>
+          </div>
+        `;
+      }).join('');
+
+      const reviewBox = document.getElementById('scReviewBox');
+      const reviewTextEl = document.getElementById('scReviewText');
+      if (book.review && book.review.trim()) {
+        reviewBox.classList.remove('hidden');
+        reviewTextEl.textContent = book.review.trim();
+      } else {
+        reviewBox.classList.add('hidden');
+      }
+
+      const warnRow = document.getElementById('scWarningRow');
+      if (book.tags && book.tags.length > 0) {
+        warnRow.classList.remove('hidden');
+        warnRow.innerHTML = `<span class="text-[10px] text-inkMuted mr-0.5">避雷提示：</span>` +
+          book.tags.map(t => `<span class="text-[10px] bg-rose-50 text-terracotta border border-rose-200/80 px-2 py-0.5 rounded-full"># ${escapeHTML(t)}</span>`).join('');
+      } else {
+        warnRow.classList.add('hidden');
+      }
+
+      document.getElementById('shareCardModal').classList.remove('hidden');
+    }
+
+    function closeShareCardModal() {
+      document.getElementById('shareCardModal').classList.add('hidden');
+    }
+
+    async function downloadShareCardImage() {
+      const target = document.getElementById('shareCardCaptureTarget');
+      const btn = document.getElementById('downloadShareImgBtn');
+      const bookTitle = document.getElementById('scTitle').textContent || '書評分享';
+
+      if (typeof html2canvas !== 'function') {
+        showToast('圖片生成元件尚未載入完成，請稍後再試', 'error');
+        return;
+      }
+
+      const originalHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `<span>正在生成圖片...</span>`;
+
+      try {
+        const canvas = await html2canvas(target, {
+          scale: 2.5,
+          backgroundColor: '#f2f5f7',
+          useCORS: true,
+          logging: false
+        });
+
+        canvas.toBlob(async (blob) => {
+          if (!blob) {
+            showToast('圖片生成失敗', 'error');
+            return;
+          }
+          const filename = `書評_${bookTitle.replace(/[\\/:*?"<>|]/g, '_')}.png`;
+          const file = new File([blob], filename, { type: 'image/png' });
+
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            try {
+              await navigator.share({
+                files: [file],
+                title: `《${bookTitle}》書評分享卡`
+              });
+              showToast('已開啟系統分享選單');
+              return;
+            } catch (err) {
+              if (err && err.name === 'AbortError') return;
+            }
+          }
+
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showToast('書評圖片已保存至本機/相簿');
+        }, 'image/png');
+      } catch (e) {
+        console.error(e);
+        showToast('生成圖片時發生錯誤', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
+      }
+    }
+
+    function openSyncModal() {
+      if (isReadonlyMode) return;
+      document.getElementById('importConfirmBox').classList.add('hidden');
+      document.getElementById('pasteJsonInput').value = '';
+      document.getElementById('importFileInput').value = '';
+      document.getElementById('publicShareUrlInput').value = '';
+      pendingImportData = null;
+      document.getElementById('syncModal').classList.remove('hidden');
+    }
+
+    function closeSyncModal() {
+      document.getElementById('syncModal').classList.add('hidden');
+    }
+
+    function buildPublicShareUrl() {
+      const sanitizedBooks = appState.books.map(({ privateNote, ...publicFields }) => publicFields);
+      const shareData = {
+        v: 3,
+        d: appState.dimensions,
+        b: sanitizedBooks,
+        t: appState.toReadList
+      };
+      const encoded = encodeSharePayload(shareData);
+      const baseUrl = window.location.href.split('#')[0];
+      return `${baseUrl}#share=${encoded}`;
+    }
+
+    function generateAndCopyShareLink() {
+      try {
+        const shareUrl = buildPublicShareUrl();
+        const input = document.getElementById('publicShareUrlInput');
+        input.value = shareUrl;
+        copyTextToClipboard(shareUrl, '已生成並複製公開唯讀鏈結（已自動隱藏個人筆記）！');
+      } catch (e) {
+        showToast('生成分享鏈結失敗', 'error');
+      }
+    }
+
+    function previewPublicShareLink() {
+      try {
+        const shareUrl = buildPublicShareUrl();
+        window.location.hash = shareUrl.split('#')[1];
+        closeSyncModal();
+        initApp();
+        showToast('已切換至公開唯讀預覽視角');
+      } catch (e) {
+        showToast('無法開啟預覽', 'error');
+      }
+    }
+
+    function getTimestampStr() {
+      const d = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}`;
+    }
+
+    function buildBackupPayload() {
+      return {
+        app: 'novel-murmur-rater',
+        version: 3,
+        exportedAt: new Date().toISOString(),
+        dimensions: appState.dimensions,
+        authorTags: appState.authorTags,
+        personalTags: appState.personalTags,
+        customTags: appState.customTags,
+        books: appState.books,
+        toReadList: appState.toReadList
+      };
+    }
+
+    async function exportBackupJSON() {
+      const payload = buildBackupPayload();
+      const jsonStr = JSON.stringify(payload, null, 2);
+      const filename = `小說心得與MurMur備份_${getTimestampStr()}.json`;
+      const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
+
+      if (navigator.canShare && navigator.share) {
+        try {
+          const file = new File([blob], filename, { type: 'application/json' });
+          if (navigator.canShare({ files: [file] })) {
+            await navigator.share({
+              files: [file],
+              title: '小說心得與MurMur資料庫備份',
+              text: '請選擇「儲存到檔案」以存入 iCloud Drive 或 Google Drive'
+            });
+            showToast('已開啟系統分享選單，可選擇存入雲端硬碟');
+            return;
+          }
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+
+      triggerBlobDownload(blob, filename);
+      showToast('備份檔已下載，可儲存至 iCloud / Google Drive');
+    }
+
+    function exportCSV() {
+      if (appState.books.length === 0) {
+        showToast('目前沒有書評資料可導出', 'error');
+        return;
+      }
+
+      const dimHeaders = appState.dimensions.map(d => `${d.name}(${d.weight}%)`);
+      const headers = ['書名', '平台', '作者', '主角', '作者標籤', '個人標籤', '字數', '作品發表日期', '讀完日期', '授權廣播劇', '小說連結', '加權總分', ...dimHeaders, '避雷標籤', '文案', '無雷心得', '有雷心得', '個人筆記'];
+
+      const rows = appState.books.map(book => {
+        const total = calculateWeightedScore(book.scores).toFixed(2);
+        const dimVals = appState.dimensions.map(d => (Number(book.scores[d.key]) || 0).toFixed(1));
+        const authorTagsStr = (book.authorTags || []).join(' / ');
+        const personalTagsStr = (book.personalTags || []).join(' / ');
+        const tagsStr = (book.tags || []).join(' / ');
+        return [
+          book.title,
+          book.platform || '晉江',
+          book.author,
+          book.protagonists,
+          authorTagsStr,
+          personalTagsStr,
+          book.wordCount,
+          book.publishDate,
+          book.date,
+          book.audioDrama || '無',
+          book.link,
+          total,
+          ...dimVals,
+          tagsStr,
+          book.synopsis,
+          book.review,
+          book.spoilerReview,
+          book.privateNote
+        ].map(cell => `"${String(cell || '').replace(/"/g, '""')}"`).join(',');
+      });
+
+      const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      triggerBlobDownload(blob, `小說心得與MurMur書單_${getTimestampStr()}.csv`);
+      showToast('CSV 表格已導出');
+    }
+
+    function copyBackupText() {
+      const jsonStr = JSON.stringify(buildBackupPayload());
+      copyTextToClipboard(jsonStr, '已複製備份文字碼，可貼至雲端記事本保存');
+    }
+
+    function copyTextToClipboard(text, successMsg) {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg);
+      } catch (e) {
+        showToast('複製失敗，請改用導出檔案功能', 'error');
+      } finally {
+        document.body.removeChild(textarea);
+      }
+    }
+
+    function handleImportFileSelect(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        parseAndPrepareImport(e.target.result);
+      };
+      reader.onerror = function() {
+        showToast('讀取檔案失敗，請確認檔案格式', 'error');
+      };
+      reader.readAsText(file, 'UTF-8');
+    }
+
+    function handleImportText() {
+      const raw = document.getElementById('pasteJsonInput').value.trim();
+      if (!raw) {
+        showToast('請先貼上備份的 JSON 文字碼', 'error');
+        return;
+      }
+      parseAndPrepareImport(raw);
+    }
+
+    function parseAndPrepareImport(jsonString) {
+      try {
+        const parsed = JSON.parse(jsonString);
+        if (!parsed || !Array.isArray(parsed.books)) {
+          showToast('無效的備份檔格式（找不到書評陣列）', 'error');
+          return;
+        }
+
+        const normalizedBooks = parsed.books.map(normalizeBookRecord);
+        const importedAuthorTags = Array.isArray(parsed.authorTags)
+          ? parsed.authorTags
+          : (Array.isArray(parsed.genres) ? parsed.genres : []);
+        const importedPersonalTags = Array.isArray(parsed.personalTags) ? parsed.personalTags : [];
+        const importedToRead = Array.isArray(parsed.toReadList) ? parsed.toReadList : [];
+
+        pendingImportData = {
+          dimensions: (Array.isArray(parsed.dimensions) && parsed.dimensions.length === 5) ? parsed.dimensions : null,
+          authorTags: importedAuthorTags,
+          personalTags: importedPersonalTags,
+          customTags: Array.isArray(parsed.customTags) ? parsed.customTags : [],
+          books: normalizedBooks,
+          toReadList: importedToRead
+        };
+
+        const summary = document.getElementById('importSummaryText');
+        summary.textContent = `已讀取備份檔：包含 ${normalizedBooks.length} 本書評、${importedToRead.length} 本待讀與自定義標籤庫。請選擇還原方式：`;
+        document.getElementById('importConfirmBox').classList.remove('hidden');
+      } catch (e) {
+        showToast('JSON 解析失敗，請確認檔案內容完整無損', 'error');
+      }
+    }
+
+    function applyImportedData(mode) {
+      if (isReadonlyMode || !pendingImportData) return;
+
+      if (mode === 'replace') {
+        if (pendingImportData.dimensions) {
+          appState.dimensions = pendingImportData.dimensions;
+        }
+        if (pendingImportData.authorTags.length > 0) {
+          appState.authorTags = Array.from(new Set(pendingImportData.authorTags));
+        }
+        if (pendingImportData.personalTags.length > 0) {
+          appState.personalTags = Array.from(new Set(pendingImportData.personalTags));
+        }
+        if (pendingImportData.customTags.length > 0) {
+          appState.customTags = Array.from(new Set(pendingImportData.customTags));
+        }
+        appState.books = pendingImportData.books;
+        appState.toReadList = pendingImportData.toReadList;
+        showToast(`已覆蓋還原 ${pendingImportData.books.length} 本書評與待讀資料`);
+      } else {
+        const existingMap = new Map(appState.books.map(b => [b.id, b]));
+        let added = 0;
+        let updated = 0;
+
+        pendingImportData.books.forEach(item => {
+          if (existingMap.has(item.id)) {
+            existingMap.set(item.id, item);
+            updated++;
+          } else {
+            existingMap.set(item.id, item);
+            added++;
+          }
+        });
+
+        appState.books = Array.from(existingMap.values());
+        appState.authorTags = Array.from(new Set([...appState.authorTags, ...pendingImportData.authorTags]));
+        appState.personalTags = Array.from(new Set([...appState.personalTags, ...pendingImportData.personalTags]));
+        appState.customTags = Array.from(new Set([...appState.customTags, ...pendingImportData.customTags]));
+
+        const existingTrIds = new Set(appState.toReadList.map(t => t.id));
+        pendingImportData.toReadList.forEach(tr => {
+          if (!existingTrIds.has(tr.id)) appState.toReadList.push(tr);
+        });
+
+        showToast(`合併完成：新增 ${added} 本、更新 ${updated} 本`);
+      }
+
+      saveState();
+      closeSyncModal();
+      refreshAllViews();
+    }
+
+    function triggerBlobDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function getTodayDateStr() {
+      const d = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    }
+
+    function sanitizeUrl(urlStr) {
+      if (!urlStr) return '';
+      const trimmed = urlStr.trim();
+      if (/^https?:\/\//i.test(trimmed)) return trimmed;
+      if (/^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/.test(trimmed)) return 'https://' + trimmed;
+      return '';
+    }
+
+    function escapeHTML(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function escapeAttr(str) {
+      return String(str || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const bgClass = type === 'error' ? 'bg-terracotta text-white' : 'bg-slateDeep text-white';
+      el.className = `${bgClass} text-xs font-medium px-4 py-2.5 rounded-full shadow-lg transition-all duration-200 opacity-0 translate-y-[-6px]`;
+      el.textContent = message;
+      container.appendChild(el);
+
+      requestAnimationFrame(() => {
+        el.classList.remove('opacity-0', 'translate-y-[-6px]');
+      });
+
+      setTimeout(() => {
+        el.classList.add('opacity-0', 'translate-y-[-6px]');
+        setTimeout(() => el.remove(), 220);
+      }, 2600);
+    }
+
+    // 明確掛載所有按鈕事件函式到 window 全域物件，避免沙盒作用域隔離導致 ReferenceError
+    Object.assign(window, {
+      exitReadonlyMode,
+      toggleMultiTagDropdown,
+      closeMultiTagDropdown,
+      toggleMultiFilterTag,
+      clearMultiTagFilters,
+      resetAllFilters,
+      toggleBookDetails,
+      openWeightModal,
+      closeWeightModal,
+      validateWeightSum,
+      saveWeights,
+      openBookModal,
+      closeBookModal,
+      toggleAuthorTag,
+      addCustomGenreFromModal,
+      togglePersonalTag,
+      addCustomPersonalTagFromModal,
+      handleSliderChange,
+      setQuickScore,
+      toggleTag,
+      addCustomTag,
+      saveBook,
+      promptDeleteBook,
+      closeConfirmDelete,
+      confirmDeleteBook,
+      openTagManagerModal,
+      closeTagManagerModal,
+      switchTagManagerTab,
+      addTagFromManager,
+      deleteTagFromManager,
+      resetDefaultTagsInManager,
+      openToReadModal,
+      closeToReadModal,
+      addToReadItem,
+      changeToReadOrderByNumber,
+      deleteToReadItem,
+      sortToReadList,
+      convertToReadToReview,
+      openShareCardModal,
+      closeShareCardModal,
+      downloadShareCardImage,
+      openSyncModal,
+      closeSyncModal,
+      generateAndCopyShareLink,
+      previewPublicShareLink,
+      exportBackupJSON,
+      exportCSV,
+      copyBackupText,
+      handleImportFileSelect,
+      handleImportText,
+      applyImportedData
+    });
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initApp);
+    } else {
+      initApp();
+    }
+  </script>
+</body>
+</html>
