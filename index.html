@@ -679,6 +679,9 @@
           <button type="button" onclick="copyBackupText()" class="w-full py-2 rounded-xl border border-dashed border-borderWarm bg-card/70 text-xs text-inkMuted hover:text-ink hover:border-slateDeep/50 transition-colors">
             一鍵複製 JSON 備份文字碼（方便貼到雲端筆記跨裝置同步）
           </button>
+          <button type="button" onclick="clearAllDatabaseData()" class="w-full py-2 rounded-xl border border-rose-200/90 bg-rose-50/70 text-xs font-medium text-terracotta hover:bg-rose-100/80 transition-colors">
+            清空目前所有書評與待讀資料
+          </button>
         </div>
 
         <!-- 區塊 2：從雲端硬碟導入還原 -->
@@ -921,12 +924,6 @@
       }
     ];
 
-    const SAMPLE_TO_READ = [
-      { id: 'tr-1', title: '長夜難明', author: '紫金陳', note: '朋友強烈推薦的社會派推理', addedAt: Date.now() - 3000 },
-      { id: 'tr-2', title: '小蘑菇', author: '一十四洲', note: '末世廢土經典', addedAt: Date.now() - 2000 },
-      { id: 'tr-3', title: '探虛陵', author: '君sola', note: '懸疑盜墓長篇', addedAt: Date.now() - 1000 }
-    ];
-
     const appState = {
       dimensions: DEFAULT_DIMENSIONS.map(d => ({ ...d })),
       authorTags: [...DEFAULT_AUTHOR_TAGS],
@@ -1082,24 +1079,29 @@
           if (Array.isArray(parsed.customTags) && parsed.customTags.length > 0) {
             appState.customTags = parsed.customTags;
           }
-          if (Array.isArray(parsed.books)) {
-            appState.books = parsed.books.map(normalizeBookRecord);
-          }
-          if (Array.isArray(parsed.toReadList)) {
-            appState.toReadList = parsed.toReadList;
-          } else {
-            appState.toReadList = [...SAMPLE_TO_READ];
-          }
+          appState.books = Array.isArray(parsed.books) ? parsed.books.map(normalizeBookRecord) : [];
+          appState.toReadList = Array.isArray(parsed.toReadList) ? parsed.toReadList : [];
         } else {
-          appState.books = [...SAMPLE_BOOKS];
-          appState.toReadList = [...SAMPLE_TO_READ];
+          // 首次使用以空白資料庫啟動，不預填測試資料
+          appState.books = [];
+          appState.toReadList = [];
           saveState();
         }
       } catch (e) {
         console.error('讀取本地資料失敗:', e);
-        appState.books = [...SAMPLE_BOOKS];
-        appState.toReadList = [...SAMPLE_TO_READ];
+        appState.books = [];
+        appState.toReadList = [];
       }
+    }
+
+    function clearAllDatabaseData() {
+      if (isReadonlyMode) return;
+      appState.books = [];
+      appState.toReadList = [];
+      saveState();
+      closeSyncModal();
+      refreshAllViews();
+      showToast('已清空所有書評與待讀資料');
     }
 
     function saveState() {
@@ -2877,6 +2879,7 @@
       exportBackupJSON,
       exportCSV,
       copyBackupText,
+      clearAllDatabaseData,
       handleImportFileSelect,
       handleImportText,
       applyImportedData
