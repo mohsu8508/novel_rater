@@ -178,7 +178,7 @@
               <input 
                 type="text" 
                 id="searchInput" 
-                placeholder="搜書名 / 作者 / 平台 / 主角 / 標籤 / 心得..." 
+                placeholder="搜書名 / 作者 / 主角..." 
                 class="w-full bg-paper/60 border border-borderWarm rounded-xl px-3.5 py-2 text-sm text-ink placeholder-[#8d9aa3] focus:outline-none focus:border-slateDeep focus:bg-card transition-colors"
               />
               <button type="button" id="clearSearchBtn" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-inkMuted hover:text-ink p-1" title="清除搜尋">
@@ -1376,19 +1376,9 @@
 
         if (!query) return true;
         const inTitle = (book.title || '').toLowerCase().includes(query);
-        const inPlatform = (book.platform || '').toLowerCase().includes(query);
         const inAuthor = (book.author || '').toLowerCase().includes(query);
         const inProtagonists = (book.protagonists || '').toLowerCase().includes(query);
-        const inAudioDrama = (book.audioDrama || '').toLowerCase().includes(query);
-        const inWordCount = (book.wordCount || '').toLowerCase().includes(query);
-        const inAuthorTags = (book.authorTags || []).some(g => g.toLowerCase().includes(query));
-        const inPersonalTags = (book.personalTags || []).some(p => p.toLowerCase().includes(query));
-        const inTags = (book.tags || []).some(t => t.toLowerCase().includes(query));
-        const inSynopsis = (book.synopsis || '').toLowerCase().includes(query);
-        const inReview = (book.review || '').toLowerCase().includes(query);
-        const inSpoiler = (book.spoilerReview || '').toLowerCase().includes(query);
-        const inPrivateNote = !isReadonlyMode && (book.privateNote || '').toLowerCase().includes(query);
-        return inTitle || inPlatform || inAuthor || inProtagonists || inAudioDrama || inWordCount || inAuthorTags || inPersonalTags || inTags || inSynopsis || inReview || inSpoiler || inPrivateNote;
+        return inTitle || inAuthor || inProtagonists;
       });
 
       filtered.sort((a, b) => {
