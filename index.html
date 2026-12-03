@@ -193,6 +193,7 @@
               >
                 <option value="score_desc">分數高→低</option>
                 <option value="score_asc">分數低→高</option>
+                <option value="author_pinyin">作者拼音 A→Z</option>
                 <option value="date_desc">讀完最新</option>
                 <option value="publish_desc">發表最新</option>
               </select>
@@ -1386,6 +1387,15 @@
         const scoreB = calculateWeightedScore(b.scores);
         if (sortMode === 'score_desc') return scoreB - scoreA || (b.date || '').localeCompare(a.date || '');
         if (sortMode === 'score_asc') return scoreA - scoreB || (b.date || '').localeCompare(a.date || '');
+        if (sortMode === 'author_pinyin') {
+          const authorA = (a.author || '').trim();
+          const authorB = (b.author || '').trim();
+          if (!authorA && !authorB) return (a.title || '').localeCompare(b.title || '', 'zh-CN-u-co-pinyin');
+          if (!authorA) return 1;
+          if (!authorB) return -1;
+          const cmp = authorA.localeCompare(authorB, 'zh-CN-u-co-pinyin', { sensitivity: 'base' });
+          return cmp !== 0 ? cmp : (a.title || '').localeCompare(b.title || '', 'zh-CN-u-co-pinyin');
+        }
         if (sortMode === 'date_desc') return (b.date || '').localeCompare(a.date || '');
         if (sortMode === 'publish_desc') return (b.publishDate || '').localeCompare(a.publishDate || '');
         return 0;
